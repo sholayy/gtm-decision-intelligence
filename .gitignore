@@ -1,0 +1,13 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Env and secrets (never commit these)
+.env
+*.env
+
+# OS
+.DS_Store

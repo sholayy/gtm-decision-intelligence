@@ -1,0 +1,4 @@
+# Core. Versions left open for now; pin them before a pilot.
+pandas
+numpy
+pytest

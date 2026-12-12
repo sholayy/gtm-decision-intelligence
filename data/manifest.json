@@ -1,0 +1,24 @@
+{
+  "data_version": "117bf6dbf1ce",
+  "schema_version": "1.0",
+  "generated_at": "2026-12-06T06:26:53.475989+00:00",
+  "lead_created_range": [
+    "2025-10-01",
+    "2026-06-30"
+  ],
+  "observation_cutoff": "2026-12-31",
+  "row_counts": {
+    "accounts": 3636,
+    "leads": 3660,
+    "opportunities": 2142,
+    "activities": 5312,
+    "bookings": 402
+  },
+  "tables": [
+    "accounts",
+    "leads",
+    "opportunities",
+    "activities",
+    "bookings"
+  ]
+}
