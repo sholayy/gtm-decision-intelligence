@@ -24,9 +24,28 @@ One investigation, end to end, done well. When the user asks "is our pipeline he
 - Separate leading indicators (pipeline created, qualified leads, opportunities created, stage progression, coverage) from lagging results (closed won, bookings, win rate), and show both at the right time window.
 - Run a fixed set of checks: pipeline creation trend, conversion by segment, stage aging, and data-quality distortions.
 - Decompose a change in a chosen metric into volume, mix, conversion, and deal value, and say plainly that a contribution is arithmetic, not a proven cause.
-- Produce a one-page decision brief: what changed, what the evidence supports, what it does not, and a recommended next action with an owner.
+- Produce a decision-first brief (the output contract in 3.5): a one-line call and the number that forces it, over decision, business impact, evidence, confidence, and a decision trigger.
 - Let the user drill from any finding into the actual records behind it.
 - Say "insufficient evidence" when the data does not support a conclusion, rather than inventing one.
+
+## 3.5 The decision brief (output contract) and LLM guardrails
+
+The output of every investigation is a decision brief, the counterpart to the data contract: a fixed structure the engine must emit, defined by the design principle in `00-specification.md` §1.6. Required components, produced by the deterministic engine and not the language layer:
+
+- One-line headline: the call and the single number that forces it.
+- Decision: do, defer, or monitor. Holding, or fixing a data issue first, is a valid decision.
+- Business impact: verified magnitudes only. A conditional exposure is allowed if explicitly labeled; a point forecast of future bookings is not, unless a validated model produced it.
+- Evidence: the metrics, comparisons, and records behind the finding, each carrying its analysis-run id and `data_version`.
+- Confidence: Low, Moderate, or High by the fixed rubric in §1.6, with the assumptions that matter. Never a percentage chosen by the language model.
+- Decision trigger: the new information that would change course, as a metric and threshold the tool can re-check where possible.
+
+The deterministic engine emits this whole structure, with its numbers and confidence, before the language layer writes anything. The language layer then:
+
+- Explains the findings and may request approved analytical calculations; it never invents a metric, a confidence, a cause, or a dollar benefit.
+- Distinguishes an observed change, a plausible explanation, and an established cause, and never promotes one to the next without the evidence.
+- Carries the analysis-run id and `data_version` on every quantitative claim.
+- Says "insufficient evidence" when the data does not support a conclusion, and names the decision left open.
+- Renders only the engine's structured findings; it may not add a number, a confidence, or a causal claim the engine did not produce.
 
 ## 4. The data contract
 

@@ -45,6 +45,26 @@ The engine's job is to say which one the evidence supports, so leadership funds 
 
 **The bar, stated plainly.** The product earns its place only if a leader reaches a defensible action with *less manual investigation* than the status quo, not just a better-written brief. Speed to a traceable, defensible decision is a feature, ranked alongside accuracy, not below it.
 
+## 1.6 Decision-first, evidence-backed
+
+The product earns trust through its analysis and earns adoption through the decisions it helps people make. Every investigation produces a one-line headline, the call and the single number that forces it, over five backing components:
+
+| Component | Answers |
+| --- | --- |
+| Decision | What should leadership do, defer, or monitor? Holding, or fixing a data issue first, is a valid decision, not an analytical failure. |
+| Business impact | What is at stake, in verified magnitudes only. A conditional exposure is allowed if labeled; never a point forecast. |
+| Evidence | Which metrics, comparisons, and records support the finding, each traceable to an analysis run and `data_version`. |
+| Confidence | Low, Moderate, or High by a fixed rubric, with the assumptions that matter. |
+| Decision trigger | What new information would change course, as a metric and threshold the tool can re-check where possible. |
+
+Confidence and the trigger carry equal weight with the recommendation; they are not footnotes. Decision-first anchors the reader on the call, so the uncertainty has to sit next to it, not beneath it.
+
+Confidence is not a percentage the language model picks. The rubric: **High** when the headline reconciles to source, the effect exceeds the data's noise band, no unresolved anomaly touches the metrics involved, and the claim is an observed change or an established cause; **Moderate** when the link to the decision rests on a plausible rather than an established mechanism, or a known anomaly touches a supporting metric; **Low or insufficient** when a required number does not reconcile, the effect is within the noise band, or the key link is unestablished, in which case the brief names the unresolved decision and what it would take to resolve it.
+
+The deterministic engine emits this structure, with its numbers and its confidence, before the language layer writes a word. The output contract and the language-layer guardrails are in `02-requirements.md` §3.5.
+
+**Illustrative** (the engine will fill this from the hero's real figures): reported bookings are up 6% while Enterprise pipeline creation has fallen 47%. **Decision:** review Enterprise coverage before approving more acquisition spend. **Confidence:** Moderate, the creation drop is observed but its effect on future bookings is not yet established. **Trigger:** evidence that existing Enterprise pipeline already covers the target. The brief does not tell Marketing to cut SMB spend; that needs segment economics and acquisition costs we do not yet have.
+
 ## 2. The planted truth for the hero (sealed from the engine)
 
 The data generator knows this. The engine never sees it. The evaluator checks the engine's findings against it.
