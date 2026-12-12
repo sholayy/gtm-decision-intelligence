@@ -11,3 +11,7 @@ venv/
 
 # OS
 .DS_Store
+
+# Generated data and sealed truth (reproduce with: python -m generator.generate)
+data/
+_truth/

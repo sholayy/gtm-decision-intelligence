@@ -21,6 +21,14 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date
 
+# The observable pipeline vocabulary lives in the contract (schema); re-exported
+# here so the generator can import it alongside the scenario. A deal enters
+# Discovery when the opportunity is created, advances through the open stages,
+# then lands on a terminal stage. Stage entries are dated, so stage conversion,
+# stage aging, and stage velocity are measurable from the data rather than
+# asserted. These stage names are observable; they are not answers.
+from generator.schema import PIPELINE_STAGES, STAGE_WON, STAGE_LOST  # noqa: F401
+
 SEGMENTS = ("SMB", "Mid-Market", "Enterprise")
 CHANNELS = ("inbound", "paid", "outbound", "partner")
 
@@ -75,27 +83,51 @@ class Scenario:
 
     planted_mechanisms: list = field(default_factory=list)
 
+    # --- Funnel timing (how a lead becomes an opp and moves through stages) ---
+    # Qualification lag: mean days from a lead being created to its opportunity
+    # being created. This is carved OUT of the lead-to-close cycle, so the total
+    # lead-to-close timing (and the maturity math) is unchanged; only the split
+    # between "waiting to be worked" and "in the pipeline" is now explicit.
+    qualification_lag_days_mean: dict = field(
+        default_factory=lambda: {"SMB": 4, "Mid-Market": 10, "Enterprise": 18})
+    qualification_lag_cv: float = 0.4          # spread of the lag (coeff. of variation)
+    # How the open-pipeline time splits across Discovery, Proposal, Negotiation.
+    # Early stages run longer; a little random wobble per deal on top.
+    stage_split: tuple = (0.40, 0.35, 0.25)
+    # Where losing deals die. Most die mid-funnel, not at first contact.
+    lost_death_stage_weights: dict = field(
+        default_factory=lambda: {"Discovery": 0.30, "Proposal": 0.40, "Negotiation": 0.30})
+    # Warm-up months ramp to baseline. A lower ramp means Q1 closings (fed by
+    # warm-up) are modest, so the reported Q2 calendar view (fed by full Q1
+    # pipeline, created before the mix shift) reads clearly up: the healthy
+    # headline that masks the deteriorating Q2 cohort.
+    warmup_ramp: tuple = (0.75, 0.85, 0.95)
+
 
 # ---------------------------------------------------------------------------
-# Scenario A — the hero. Leads up, Closed Won and bookings down.
-# Dominant true cause: the lead mix shifts toward SMB (low win rate, low value)
-# and away from Enterprise, so blended conversion and bookings fall even though
-# each segment's own win rate is roughly flat. Complications layered on top:
-# a Q2 reporting-definition change inflates the lead count, Q2 cohorts are less
-# mature so the calendar-quarter view looks worse than the truth, within-segment
-# win rates wobble, and some Q2 bookings are recorded late.
+# Scenario A - the hero. Leads up; the reported/calendar view holds up while the
+# Q2 lead cohort deteriorates. Dominant true cause: the lead mix shifts toward
+# SMB (low win rate, low value) and away from Enterprise, so the cohort's matured
+# bookings fall, driven by far fewer high-value Enterprise deals, even though each
+# segment's own win rate stays roughly flat. Complications layered on top: a Q2
+# reporting-definition change inflates the lead count, Enterprise lead creation
+# falls well before reported bookings do (the leading indicator), the recent
+# calendar quarter still has deals that close later, within-segment win rates
+# wobble, and some Q2 bookings are recorded late.
 # ---------------------------------------------------------------------------
 HERO = Scenario(
     scenario_id="A",
-    title="Healthy headline, impaired Q2 cohort",
+    title="Reported view lags a deteriorating Q2 cohort",
     narrative=(
-        "Reported numbers look fine, even good: leads up and calendar bookings up, "
-        "because large Enterprise deals already in the pipeline keep closing. But the "
-        "Q2 lead cohort is structurally worse. The mix shifted toward low-value SMB "
-        "and away from Enterprise, so the cohort's matured bookings fall sharply while "
-        "within-segment win rates stay roughly flat. About half the lead growth is a "
-        "reporting-definition artifact. The deterioration is a leading indicator that "
-        "will reach reported bookings a quarter or two later."
+        "The reported view holds up far better than the underlying business. Leads "
+        "are up, and calendar bookings hold up because large Enterprise deals created "
+        "before the shift keep closing in-quarter. But the Q2 lead cohort is "
+        "structurally worse: the mix moved toward low-value SMB and away from "
+        "Enterprise, so the cohort's matured bookings fall sharply while within-segment "
+        "win rates stay roughly flat. About half the lead growth is a "
+        "reporting-definition artifact. Enterprise lead creation has already dropped "
+        "sharply, a leading indicator that will pull reported bookings down a quarter "
+        "or two later."
     ),
     seed=20261205,
     warmup_start=date(2025, 10, 1),
@@ -103,7 +135,8 @@ HERO = Scenario(
     q2_end=date(2026, 6, 30),
     data_cutoff=date(2026, 12, 31),  # Q2 (through Jun) leads get ~180 days, longer than the longest cycle
     maturity_days=180,
-    leads_per_month_baseline=400,
+    leads_per_month_baseline=3000,
+    warmup_ramp=(0.6, 0.75, 0.9),    # lower warm-up so Q1 closings are modest and Q2 reads up
     q2_real_uplift=0.08,             # real demand up 8%; the rest of the headline +18% is the artifact
     segment_mix_q1={"SMB": 0.45, "Mid-Market": 0.35, "Enterprise": 0.20},
     segment_mix_q2={"SMB": 0.62, "Mid-Market": 0.28, "Enterprise": 0.10},
@@ -123,11 +156,11 @@ HERO = Scenario(
         "Enterprise": SegmentParams(0.185, 138_000, 0.55, 85, 22),
     },
     lost_opp_rate=0.55,
-    winrate_cohort_noise=0.012,
+    winrate_cohort_noise=0.006,
     definition_change={
         "new_lead_type": "content_syndication",
         "active_from": date(2026, 4, 1),   # Q2 only
-        "count": 120,                      # extra low-intent leads that inflate the count
+        "count": 900,                      # extra low-intent leads that inflate the count (~half the lead growth)
         "win_rate": 0.010,
         "deal_value_median": 6_000,
         "deal_value_sigma": 0.35,

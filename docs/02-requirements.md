@@ -30,13 +30,14 @@ One investigation, end to end, done well. When the user asks "is our pipeline he
 
 ## 4. The data contract
 
-This is the heart of reuse. A customer feeds the tool by providing five tables, as CSV files to start. The canonical, machine-readable version of this contract already exists in `generator/schema.py`; this section is the business-readable version. A later read-only Salesforce connector must produce these same tables, so CSV and API are two ways to satisfy one contract.
+This is the heart of reuse. A customer feeds the tool by providing six tables, as CSV files to start. The canonical, machine-readable version of this contract already exists in `generator/schema.py`; this section is the business-readable version. A later read-only Salesforce connector must produce these same tables, so CSV and API are two ways to satisfy one contract.
 
 | Table | One row is | Fields that must be present | Business meaning |
 | --- | --- | --- | --- |
 | `accounts` | a prospective or current customer company | account_id, segment, employee_count, created_at | the company and its size band |
 | `leads` | one marketing lead | lead_id, account_id, created_at, segment, channel, lead_type | demand over time, by segment, channel, and how the lead was defined |
-| `opportunities` | one sales opportunity | opportunity_id, lead_id, account_id, segment, owner_id, created_at, stage, amount, closed_at, is_won | the funnel: created, worked, won or lost, for how much |
+| `opportunities` | one sales opportunity | opportunity_id, lead_id, account_id, segment, owner_id, created_at, stage, amount, closed_at, is_won | the funnel: created after the lead is qualified, worked through stages, won or lost, for how much |
+| `opportunity_stage_history` | one stage an opportunity entered | stage_event_id, opportunity_id, stage, entered_at | when each deal moved through each stage, so stage conversion, aging, and velocity are measurable |
 | `activities` | one sales touch | activity_id, opportunity_id, owner_id, activity_at, activity_type | coverage and effort per deal |
 | `bookings` | one recorded won-deal booking | booking_id, opportunity_id, account_id, booked_amount, booked_at | the revenue number Finance reports |
 

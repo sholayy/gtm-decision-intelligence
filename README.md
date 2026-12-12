@@ -8,7 +8,7 @@ Work in progress, built in increments.
 
 A booking is the end of a sale that started one to three months earlier, so this quarter's bookings mostly measure last quarter's selling. A team can post growing bookings while the pipeline it is creating right now quietly gets weaker. By the time the bookings line drops, the fix is a quarter too late.
 
-In the demonstration data: reported bookings are up 9 percent quarter over quarter, so every dashboard is green. But the new pipeline created that quarter is worth 46 percent less, because the lead mix swung from Enterprise to SMB. Win rates inside each segment did not move. Nobody got worse at selling. The business started buying cheaper leads and the report called it growth. This tool surfaces the red number under the green one, with the evidence behind it.
+In the demonstration data every reported number looks healthy: leads are up about 18 percent and calendar bookings are up, because large Enterprise deals created before the shift are still closing in-quarter. The forward book tells the opposite story. The lead mix swung from Enterprise toward SMB, so the Q2 lead cohort matures to roughly 40 percent less revenue and Enterprise lead creation has nearly halved, well before any of it reaches the bookings line. Win rates inside each segment barely move, so nobody got worse at selling. The business started buying cheaper leads and the headline has not caught up. This tool surfaces the leading indicator under the lagging one, with the evidence behind it. (Calendar bookings, cohort bookings, and pipeline created are three different measures; see `docs/03-metrics-glossary.md`.)
 
 ## What it does
 
@@ -21,15 +21,16 @@ In the demonstration data: reported bookings are up 9 percent quarter over quart
 
 ## How it is built
 
-Python for the engine, PostgreSQL and dbt for the metric layer, a synthetic data generator with a sealed ground truth so the engine can be benchmarked honestly: the generator knows the planted cause, the engine never sees it, and a separate evaluator scores one against the other. A later increment adds a Streamlit workspace and a grounded LLM layer that explains findings without ever calculating a number itself.
+Python for the engine, PostgreSQL and dbt for the metric layer, a synthetic data generator with a sealed ground truth so the engine can be benchmarked honestly: the generator knows the planted cause, the engine never sees it, and a separate evaluator scores one against the other. The generator validates its own output on every run (`generator/validate.py`), and the engine reads through a single door (`contract/loader.py`) that has no path to the answers. A later increment adds a Streamlit workspace and a grounded LLM layer that explains findings without ever calculating a number itself.
 
 ## Repository layout
 
-- `generator/` the synthetic GTM data generator and the data contract (`schema.py`)
-- `data/` the generated, engine-visible dataset
+- `generator/` the synthetic GTM data generator, the data contract (`schema.py`), and the validation harness (`validate.py`)
+- `contract/` the single read path the engine uses (`loader.py`): validates against the contract, cannot reach the answers
+- `data/` the generated, engine-visible dataset (six tables: accounts, leads, opportunities, opportunity_stage_history, activities, bookings)
 - `_truth/` the sealed ground truth (the engine must never read this)
-- `tests/` generator and contract tests
-- `docs/` design documents: the spec (`00`), the dataset design (`01`), and the requirements and data contract (`02`)
+- `tests/` generator, contract, and integrity tests
+- `docs/` design documents: the spec (`00`), the dataset design (`01`), the requirements and data contract (`02`), and the metrics glossary (`03`)
 
 ## Run it
 
@@ -47,4 +48,4 @@ python3 -m pytest tests/ -q
 
 ## A note on the data
 
-The data is synthetic, generated on purpose to be realistically messy (duplicate records, a mid-period reporting-definition change, cohort immaturity). The point is not the data, it is whether the engine can investigate an unfamiliar change correctly, reproducibly, and without overstating what the evidence proves.
+The data is synthetic, generated on purpose to be realistically messy (duplicate records, a mid-period reporting-definition change, late-recorded bookings, and a sales cycle that makes reported revenue lag the business). The point is not the data, it is whether the engine can investigate an unfamiliar change correctly, reproducibly, and without overstating what the evidence proves.

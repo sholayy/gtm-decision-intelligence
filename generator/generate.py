@@ -31,12 +31,16 @@ import numpy as np
 import pandas as pd
 
 from generator import schema
-from generator.scenario import HERO, BASE_LEAD_TYPES, SEGMENTS, Scenario
+from generator.scenario import (
+    HERO, BASE_LEAD_TYPES, SEGMENTS, Scenario,
+    PIPELINE_STAGES, STAGE_WON, STAGE_LOST,
+)
+from generator.validate import validate, dataset_fingerprint
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
 TRUTH_DIR = ROOT / "_truth"
-SCHEMA_VERSION = "1.0"
+SCHEMA_VERSION = schema.SCHEMA_VERSION
 
 INDUSTRIES = ["SaaS", "Fintech", "Healthcare", "Retail", "Manufacturing", "Logistics", "Media"]
 REGIONS = ["NA-East", "NA-West", "EMEA", "APAC"]
@@ -93,12 +97,39 @@ def _lognormal(rng, median: float, sigma: float) -> float:
     return float(median * np.exp(sigma * rng.normal()))
 
 
+def _qualification_lag(rng, sc: Scenario, segment: str, total_cycle: int) -> int:
+    """Days from lead created to opportunity created (qualification time).
+    Carved out of the lead-to-close cycle and capped so the opportunity still
+    has at least a few days of open life left for its stages."""
+    mean = sc.qualification_lag_days_mean[segment]
+    lag = int(round(rng.normal(mean, mean * sc.qualification_lag_cv)))
+    return max(1, min(lag, max(1, total_cycle - 3)))
+
+
+def _stage_offsets(rng, open_duration: int, split: tuple) -> list[int]:
+    """Day offsets, from opportunity creation, at which each open pipeline stage
+    is entered. Discovery is always offset 0; the rest divide the open duration
+    by `split` with a little per-deal wobble. Strictly increasing, all strictly
+    inside the open duration so the terminal stage lands last."""
+    dur = max(len(PIPELINE_STAGES), int(open_duration))
+    weights = rng.dirichlet([max(1.0, f * 12) for f in split])  # noisy split, sums to 1
+    cum, offsets, acc = 0.0, [], 0
+    for i in range(len(PIPELINE_STAGES)):
+        offsets.append(int(round(cum * dur)))
+        cum += weights[i]
+    # Enforce 0, then strictly increasing, then strictly below `dur`.
+    offsets[0] = 0
+    for i in range(1, len(offsets)):
+        offsets[i] = min(max(offsets[i], offsets[i - 1] + 1), dur - (len(offsets) - i))
+    return offsets
+
+
 def _monthly_plan(sc: Scenario) -> list[dict]:
     """Leads to create per month and the mix to draw from. Warm-up ramps up to
     the baseline so Q1 closes have prior pipeline behind them."""
     plan = []
     last_warmup = date(sc.q1_start.year - 1, 12, 1)
-    ramp = [0.75, 0.85, 0.95]
+    ramp = list(sc.warmup_ramp)
     for i, ms in enumerate(_month_starts(sc.warmup_start, last_warmup)):
         plan.append({"month": ms, "period": "warmup",
                      "n": int(round(sc.leads_per_month_baseline * ramp[min(i, 2)])),
@@ -118,11 +149,16 @@ def _monthly_plan(sc: Scenario) -> list[dict]:
 # --------------------------------------------------------------------------
 def generate(sc: Scenario = HERO, data_dir: Path = DATA_DIR, truth_dir: Path = TRUTH_DIR) -> dict:
     rng = np.random.default_rng(sc.seed)
+    # Funnel timing (qualification lag, stage splits, where losers die) draws
+    # from its own stream, so the economic draws above it stay byte-identical
+    # to the calibrated run. Stage shape is independent noise, not a cause.
+    rng_funnel = np.random.default_rng(sc.seed ^ 0x9E3779B9)
     cutoff = pd.Timestamp(sc.data_cutoff)
 
     accounts, leads, opps, activities, bookings = [], [], [], [], []
+    stage_events: list[dict] = []
     anomalies: list[dict] = []
-    ids = {"acc": 0, "lead": 0, "opp": 0, "act": 0, "bk": 0}
+    ids = {"acc": 0, "lead": 0, "opp": 0, "act": 0, "bk": 0, "stg": 0}
 
     def next_id(kind: str, prefix: str) -> str:
         ids[kind] += 1
@@ -154,28 +190,75 @@ def generate(sc: Scenario = HERO, data_dir: Path = DATA_DIR, truth_dir: Path = T
         owner = REP_POOL[int(rng.integers(0, len(REP_POOL)))]
         amount = round(_lognormal(rng, value_median, value_sigma), 2)
         cycle = max(1, int(rng.normal(cyc_mean, cyc_sigma)))
+
+        # The lead sits before it is worked, then the opportunity is created.
+        # The lead-to-close total stays `cycle`; qualification is carved out of
+        # it, so maturity and cohort timing are unchanged.
+        qual_lag = _qualification_lag(rng_funnel, sc, segment, cycle)
+        opp_created = created_ts + pd.Timedelta(days=qual_lag)
+
+        def _log_stage(stage_name: str, entered: pd.Timestamp):
+            stage_events.append({"stage_event_id": next_id("stg", "STG"),
+                                 "opportunity_id": oid, "stage": stage_name,
+                                 "entered_at": entered})
+
         if true_won:
-            closed = created_ts + pd.Timedelta(days=cycle)
-            if closed <= cutoff:
-                stage, is_won, closed_at = "Closed Won", True, closed
+            open_duration = max(len(PIPELINE_STAGES), cycle - qual_lag)
+            offsets = _stage_offsets(rng_funnel, open_duration, sc.stage_split)
+            terminal_at = opp_created + pd.Timedelta(days=open_duration)
+            if terminal_at <= cutoff:
+                # Full path: every open stage, then Closed Won.
+                for stg_name, off in zip(PIPELINE_STAGES, offsets):
+                    _log_stage(stg_name, opp_created + pd.Timedelta(days=off))
+                _log_stage(STAGE_WON, terminal_at)
+                stage, is_won, closed_at = STAGE_WON, True, terminal_at
             else:
-                stage, is_won, closed_at = "Open", False, pd.NaT      # right-censored
+                # Right-censored: only the stages entered on or before cutoff.
+                current = None
+                for stg_name, off in zip(PIPELINE_STAGES, offsets):
+                    entered = opp_created + pd.Timedelta(days=off)
+                    if entered <= cutoff:
+                        _log_stage(stg_name, entered)
+                        current = stg_name
+                stage, is_won, closed_at = current or PIPELINE_STAGES[0], False, pd.NaT
         else:
-            closed = created_ts + pd.Timedelta(days=int(cycle * 0.6))
-            if closed <= cutoff:
-                stage, is_won, closed_at = "Closed Lost", False, closed
+            # Losing deals close faster and die at a weighted mid-funnel stage.
+            lost_duration = max(len(PIPELINE_STAGES), int(cycle * 0.6) - qual_lag)
+            offsets = _stage_offsets(rng_funnel, lost_duration, sc.stage_split)
+            death = _weighted_choice(rng_funnel, sc.lost_death_stage_weights)
+            death_idx = PIPELINE_STAGES.index(death)
+            terminal_at = opp_created + pd.Timedelta(days=lost_duration)
+            if terminal_at <= cutoff:
+                current = None
+                for i in range(death_idx + 1):
+                    entered = opp_created + pd.Timedelta(days=offsets[i])
+                    if entered <= cutoff:
+                        _log_stage(PIPELINE_STAGES[i], entered)
+                        current = PIPELINE_STAGES[i]
+                if terminal_at <= cutoff and current is not None:
+                    _log_stage(STAGE_LOST, terminal_at)
+                    stage, is_won, closed_at = STAGE_LOST, False, terminal_at
+                else:
+                    stage, is_won, closed_at = current or PIPELINE_STAGES[0], False, pd.NaT
             else:
-                stage, is_won, closed_at = "Open", False, pd.NaT
+                current = None
+                for i in range(death_idx + 1):
+                    entered = opp_created + pd.Timedelta(days=offsets[i])
+                    if entered <= cutoff:
+                        _log_stage(PIPELINE_STAGES[i], entered)
+                        current = PIPELINE_STAGES[i]
+                stage, is_won, closed_at = current or PIPELINE_STAGES[0], False, pd.NaT
+
         opps.append({"opportunity_id": oid, "lead_id": lid, "account_id": aid,
                      "segment": segment, "channel": channel, "owner_id": owner,
-                     "created_at": created_ts, "stage": stage, "amount": amount,
+                     "created_at": opp_created, "stage": stage, "amount": amount,
                      "closed_at": closed_at, "is_won": is_won})
 
-        # Activities: a few touches between creation and close (or cutoff).
+        # Activities: a few touches between opp creation and close (or cutoff).
         end = closed_at if pd.notna(closed_at) else cutoff
-        span = max(1, (end - created_ts).days)
+        span = max(1, (end - opp_created).days)
         for _ in range(int(rng.integers(1, 5))):
-            at = created_ts + pd.Timedelta(days=int(rng.integers(0, span)))
+            at = opp_created + pd.Timedelta(days=int(rng.integers(0, span)))
             activities.append({"activity_id": next_id("act", "ACT"),
                                "opportunity_id": oid, "owner_id": owner, "activity_at": at,
                                "activity_type": ACTIVITY_TYPES[int(rng.integers(0, 3))],
@@ -183,8 +266,8 @@ def generate(sc: Scenario = HERO, data_dir: Path = DATA_DIR, truth_dir: Path = T
 
         # Booking for an observed win. Concealment: some Q2 wins recorded late,
         # so booked_at is missing and a date-filtered revenue sum understates Q2.
-        if stage == "Closed Won":
-            period_q2 = _quarter_of(created_ts) == f"{sc.q2_end.year}-Q2"
+        if stage == STAGE_WON:
+            period_q2 = _quarter_of(opp_created) == f"{sc.q2_end.year}-Q2"
             concealed = period_q2 and (rng.random() < sc.concealment["booking_delay_fraction"])
             bookings.append({"booking_id": next_id("bk", "BK"), "opportunity_id": oid,
                              "account_id": aid, "booked_amount": amount,
@@ -221,14 +304,23 @@ def generate(sc: Scenario = HERO, data_dir: Path = DATA_DIR, truth_dir: Path = T
     # --- Frames, dtypes, and output ---------------------------------------
     frames = {
         "accounts": pd.DataFrame(accounts), "leads": pd.DataFrame(leads),
-        "opportunities": pd.DataFrame(opps), "activities": pd.DataFrame(activities),
-        "bookings": pd.DataFrame(bookings),
+        "opportunities": pd.DataFrame(opps),
+        "opportunity_stage_history": pd.DataFrame(stage_events),
+        "activities": pd.DataFrame(activities), "bookings": pd.DataFrame(bookings),
     }
     for name, df in frames.items():
         frames[name] = _coerce(df, name)
 
-    data_version = hashlib.sha1(f"{sc.seed}:{SCHEMA_VERSION}".encode()).hexdigest()[:12]
-    _write_outputs(sc, frames, data_version, data_dir, truth_dir, anomalies)
+    # Write the observable CSVs first, then derive the version from the bytes on
+    # disk. Any parameter change that moves a single row changes those bytes and
+    # so changes the version, which is what makes a finding traceable to its
+    # exact dataset. The self-check recomputes the same fingerprint and compares.
+    _prepare_dirs(data_dir, truth_dir)
+    _write_csvs(frames, data_dir)
+    data_version = dataset_fingerprint(data_dir)
+    _write_manifest_and_truth(sc, frames, data_version, data_dir, truth_dir, anomalies)
+
+    validate(data_dir, truth_dir)  # self-check; raises if an invariant broke
 
     return _observed_summary(sc, frames, data_version)
 
@@ -296,15 +388,23 @@ def _coerce(df: pd.DataFrame, table: str) -> pd.DataFrame:
     return df
 
 
-def _write_outputs(sc, frames, data_version, data_dir, truth_dir, anomalies):
+def _prepare_dirs(data_dir, truth_dir):
     for d in (data_dir, truth_dir):
         if d.exists():
             shutil.rmtree(d)
         d.mkdir(parents=True)
 
-    for name, df in frames.items():
-        df.to_csv(data_dir / f"{name}.csv", index=False)
 
+def _write_csvs(frames, data_dir):
+    # Force one timestamp format for every datetime value. Otherwise pandas
+    # writes midnight as a bare date and timed values (the near-duplicate lead
+    # anomaly) with a clock, leaving the column mixed-format and flaky to parse.
+    for name in schema.TABLES:
+        frames[name].to_csv(data_dir / f"{name}.csv", index=False,
+                            date_format="%Y-%m-%d %H:%M:%S")
+
+
+def _write_manifest_and_truth(sc, frames, data_version, data_dir, truth_dir, anomalies):
     created = frames["leads"]["created_at"]
     manifest = {  # OBSERVABLE: no scenario id, no cause.
         "data_version": data_version,

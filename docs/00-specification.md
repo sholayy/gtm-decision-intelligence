@@ -19,8 +19,9 @@ The shape the demo generates (Q1 baseline vs Q2), and the point of the scenario:
 | View | Q1 | Q2 | Change |
 | --- | --- | --- | --- |
 | Leads | baseline | +18% | up |
-| Reported bookings (by close date) | baseline | +9% | up |
-| Q2 lead cohort, matured bookings | baseline | -46% | down hard |
+| Reported bookings (by close date) | baseline | +6% | up |
+| Enterprise lead creation | baseline | -47% | the leading indicator |
+| Q2 lead cohort, matured bookings | baseline | -41% | down hard |
 
 The reported numbers look fine, even good. Marketing points at the lead growth and the paid channel. But the Q2 lead cohort is worth far less in future bookings, and about half the "growth" is a reporting-definition change rather than real demand. The question is whether anyone catches the structural problem before it reaches the P&L.
 

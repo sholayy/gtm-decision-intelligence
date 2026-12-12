@@ -1,13 +1,16 @@
 """
 Data contracts for the OBSERVABLE GTM dataset.
 
-These five tables are everything the investigation engine is allowed to see:
+These six tables are everything the investigation engine is allowed to see:
 
-  accounts        one row per prospective customer company
-  leads           one row per marketing lead (marketing source)
-  opportunities   one row per sales opportunity (CRM source)
-  activities      one row per sales touch: call, email, meeting (sales source)
-  bookings        one row per recorded won-deal booking (revenue source)
+  accounts                    one row per prospective customer company
+  leads                       one row per marketing lead (marketing source)
+  opportunities               one row per sales opportunity (CRM source)
+  opportunity_stage_history   one row per stage an opp entered, with the date
+                              it entered (CRM stage history); this is what makes
+                              stage conversion, aging, and velocity measurable
+  activities                  one row per sales touch: call, email, meeting
+  bookings                    one row per recorded won-deal booking (revenue)
 
 The contract is explicit on purpose. The generator writes exactly these
 columns, the loader and dbt models (next increment) read exactly these, and
@@ -21,6 +24,18 @@ sealed ground truth.
 foreign keys, types, and nullability without hand-written assertions per table.
 """
 from __future__ import annotations
+
+# Bump when the observable contract itself changes (a column added, a type
+# changed). Folded into the data version so a pure contract change is visible.
+SCHEMA_VERSION = "1.1"
+
+# The observable pipeline vocabulary. These names appear in the data, so they
+# are not answers; both the generator and the validation harness read them here
+# so there is one definition of the funnel's shape.
+PIPELINE_STAGES = ("Discovery", "Proposal", "Negotiation")
+STAGE_WON = "Closed Won"
+STAGE_LOST = "Closed Lost"
+TERMINAL_STAGES = (STAGE_WON, STAGE_LOST)
 
 # A column is (name, dtype, nullable). dtype is a pandas-friendly string.
 CONTRACT: dict[str, dict] = {
@@ -61,11 +76,23 @@ CONTRACT: dict[str, dict] = {
             ("segment", "string", False),
             ("channel", "string", False),
             ("owner_id", "string", False),
-            ("created_at", "datetime64[ns]", False),
-            ("stage", "string", False),          # Closed Won | Closed Lost | Open
+            ("created_at", "datetime64[ns]", False),  # opp created = lead qualified; later than the lead
+            ("stage", "string", False),          # current stage: Discovery | Proposal | Negotiation | Closed Won | Closed Lost
             ("amount", "float64", False),        # won: booked value; lost/open: quoted value
-            ("closed_at", "datetime64[ns]", True),  # null while Open
+            ("closed_at", "datetime64[ns]", True),  # null while still open at cutoff
             ("is_won", "boolean", False),
+        ],
+    },
+    "opportunity_stage_history": {
+        "primary_key": "stage_event_id",
+        "foreign_keys": {
+            "opportunity_id": ("opportunities", "opportunity_id"),
+        },
+        "columns": [
+            ("stage_event_id", "string", False),
+            ("opportunity_id", "string", False),
+            ("stage", "string", False),          # Discovery | Proposal | Negotiation | Closed Won | Closed Lost
+            ("entered_at", "datetime64[ns]", False),
         ],
     },
     "activities": {
