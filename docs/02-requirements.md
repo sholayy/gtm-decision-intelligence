@@ -62,6 +62,20 @@ This is the heart of reuse. A customer feeds the tool by providing six tables, a
 
 Rules the contract enforces, checked on ingestion: keys resolve (every opportunity points at a real lead and account), dates are sane, and the file is rejected with a clear message rather than analyzed when it is not. Incomplete or stale extracts are flagged, never presented as a complete current picture.
 
+## 4.5 The metric layer contract
+
+The data contract above defines the input. This defines the output of the metric layer: every metric is pinned down before its SQL is written, so the same engine runs at another company without silently changing its business logic.
+
+Each metric is specified by: definition (the business meaning in one line), grain (what one row is), source (which staged tables), date field (which timestamp places it in a period), population (the rows it counts), numerator and denominator (for any rate), observation window (for example matured within 180 days, or as of a date), exclusions (for example the `content_syndication` definition artifact), and validation checks (the tests that must pass, starting with reconciliation to source).
+
+The layer produces the six leading signals plus the lagging outcome anchors they are read against. The outcomes are calendar bookings and Closed Won, by close date, reconciled to source. The leading signals are pipeline created, segment mix, conversion (lead-to-opportunity and stage-to-stage), velocity and stage aging, coverage, and data-integrity flags. Coverage starts unweighted, open pipeline against remaining target; probability-weighted coverage is added only once the probabilities are validated against actual outcomes, because CRM stage probabilities usually are not.
+
+A metric earns its place if it drives a decision, distinguishes a cause, or validates another metric. It does not need its own separate executive action.
+
+The engine's answer space is open, not a menu of four. Fix lead quality, rebalance mix and routing, add capacity, and fix a data problem are the initial hypotheses it checks. It must also be able to return a different explanation the evidence supports, several contributing factors, no material problem, or insufficient evidence. And it diagnoses only what these six tables support: with no discount, loss-reason, or quota data, it cannot speak to pricing, competitive losses, or an unrealistic target, and for those it says "not assessed, no data" rather than forcing the finding into a category it can measure.
+
+Build order follows the dependencies: bookings and opportunity creation first (the anchors), then mix, conversion, velocity, coverage, and data-quality reporting. The implementation lives in `warehouse/` (PostgreSQL and dbt). The first model, `fct_bookings_reconciliation`, reproduces reported bookings from source and ties the finance and CRM views together, with a test that fails if the number does not reconcile.
+
 ## 5. Definitions that belong to the customer
 
 These differ company to company and must not be hardcoded. For v1 we fix one representative set and document it; making them configurable per customer is a later increment.

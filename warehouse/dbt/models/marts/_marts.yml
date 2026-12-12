@@ -1,0 +1,15 @@
+version: 2
+models:
+  - name: fct_bookings_reconciliation
+    description: >
+      Reported bookings reconciled to source, one row per calendar quarter.
+      calendar_bookings is the finance view (recorded bookings by booked date).
+      won_amount_by_close is the CRM view (won opportunity value by close date).
+      recording_gap = won_amount_by_close - calendar_bookings surfaces late or
+      missed booking recording, since a concealed booking has a closed
+      opportunity but no booked date.
+    columns:
+      - name: quarter
+        tests: [not_null, unique]
+      - name: calendar_bookings
+        tests: [not_null]

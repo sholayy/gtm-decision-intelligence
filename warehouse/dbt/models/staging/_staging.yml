@@ -1,0 +1,20 @@
+version: 2
+models:
+  - name: stg_accounts
+    columns:
+      - name: account_id
+        tests: [not_null, unique]
+  - name: stg_leads
+    columns:
+      - name: lead_id
+        tests: [not_null, unique]
+  - name: stg_opportunities
+    columns:
+      - name: opportunity_id
+        tests: [not_null, unique]
+      - name: is_won
+        tests: [not_null]
+  - name: stg_bookings
+    columns:
+      - name: booking_id
+        tests: [not_null]

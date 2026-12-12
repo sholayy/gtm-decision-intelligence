@@ -15,3 +15,9 @@ venv/
 # Generated data and sealed truth (reproduce with: python -m generator.generate)
 data/
 _truth/
+
+# dbt build artifacts
+warehouse/dbt/target/
+warehouse/dbt/dbt_packages/
+warehouse/dbt/logs/
+warehouse/dbt/.user.yml

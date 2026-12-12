@@ -1,0 +1,14 @@
+version: 2
+sources:
+  - name: raw
+    schema: raw
+    description: >
+      The six observable tables as exported from the CRM, marketing, and revenue
+      systems. Every column lands as text; the staging models type and clean them.
+    tables:
+      - name: accounts
+      - name: leads
+      - name: opportunities
+      - name: opportunity_stage_history
+      - name: activities
+      - name: bookings
