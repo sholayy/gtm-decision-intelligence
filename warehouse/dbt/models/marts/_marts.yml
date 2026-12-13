@@ -13,3 +13,14 @@ models:
         tests: [not_null, unique]
       - name: calendar_bookings
         tests: [not_null]
+  - name: fct_pipeline_created
+    description: >
+      Qualified opportunities opened per quarter and segment, as count and value.
+      Reported includes every opportunity; the *_consistent columns exclude
+      opportunities that originated from the Q2 reporting-definition lead type,
+      so the artifact is visible rather than counted as growth.
+    columns:
+      - name: quarter
+        tests: [not_null]
+      - name: segment
+        tests: [not_null]
