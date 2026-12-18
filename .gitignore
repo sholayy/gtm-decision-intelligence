@@ -21,3 +21,6 @@ warehouse/dbt/target/
 warehouse/dbt/dbt_packages/
 warehouse/dbt/logs/
 warehouse/dbt/.user.yml
+
+# Run outputs (engine findings, evaluator scorecards)
+findings/

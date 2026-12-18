@@ -27,9 +27,12 @@ Python for the engine, PostgreSQL and dbt for the metric layer, a synthetic data
 
 - `generator/` the synthetic GTM data generator, the data contract (`schema.py`), and the validation harness (`validate.py`)
 - `contract/` the single read path the engine uses (`loader.py`): validates against the contract, cannot reach the answers
+- `warehouse/` the metric layer, PostgreSQL and dbt: a CSV loader, typed staging models, and the marts that reconcile reported numbers to source
 - `data/` the generated, engine-visible dataset (six tables: accounts, leads, opportunities, opportunity_stage_history, activities, bookings)
 - `_truth/` the sealed ground truth (the engine must never read this)
-- `tests/` generator, contract, and integrity tests
+- `engine/` the investigation engine: reads the marts and emits a structured decision-brief finding, with no path to the truth
+- `evaluator/` scores a finding against the sealed truth, the only component allowed to read it
+- `tests/` generator, contract, integrity, and engine/evaluator tests
 - `docs/` design documents: the spec (`00`), the dataset design (`01`), the requirements and data contract (`02`), and the metrics glossary (`03`)
 
 ## Run it
