@@ -35,3 +35,12 @@ models:
         tests: [not_null]
       - name: segment
         tests: [not_null]
+  - name: fct_coverage
+    description: >
+      Open pipeline as of the coverage_as_of vantage date, by segment, unweighted.
+      A forward read taken when deals are still open. The target it is measured
+      against is a customer input (period_target), not in CRM data, so the ratio
+      is computed in the engine with that caveat.
+    columns:
+      - name: segment
+        tests: [not_null]

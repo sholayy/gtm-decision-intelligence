@@ -17,6 +17,13 @@ vars:
   # its deal closed within this many days of the lead being created. Comparing
   # quarters on the same window stops a win-rate change from being a timing artifact.
   maturity_days: 180
+  # Coverage is a forward, point-in-time read: open pipeline as of this vantage
+  # date, against the target for the period ahead.
+  coverage_as_of: "2026-07-01"
+  # Placeholder target for the period being covered. The real number is the
+  # customer's quota or plan and is NOT in CRM data; replace it. The engine
+  # always reports the coverage ratio with that caveat.
+  period_target: 70000000
 
 models:
   gtm:
