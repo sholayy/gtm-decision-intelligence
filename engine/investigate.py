@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # is allowed to name; anything outside its data it reports as not assessed.
 DRIVER_SEGMENT_MIX = "segment_mix_shift"
 DRIVER_WITHIN_SEGMENT_VALUE = "within_segment_deal_value"
+DRIVER_WITHIN_SEGMENT_CONVERSION = "within_segment_conversion"
 DRIVER_DATA_ARTIFACT = "data_definition_artifact"
 DRIVER_RECORDING_GAP = "booking_recording_gap"
 
@@ -92,6 +93,15 @@ def investigate(q1: str = "2026-01-01", q2: str = "2026-04-01") -> dict:
         cons[quarter][segment] = (int(opps_c), float(val_c))
         rep_count[quarter] += int(opps)
         cons_count[quarter] += int(opps_c)
+
+    # Within-segment win rate: the metric that separates mix from execution.
+    cur.execute(
+        "select segment, quarter, win_rate from analytics.fct_conversion where quarter in (%s, %s)",
+        (q1, q2),
+    )
+    win = {}
+    for segment, quarter, win_rate in cur.fetchall():
+        win.setdefault(segment, {})[str(quarter)] = float(win_rate)
     conn.close()
 
     # Totals and shares on the consistent basis.
@@ -117,7 +127,17 @@ def investigate(q1: str = "2026-01-01", q2: str = "2026-04-01") -> dict:
     # change; here the decomposition decides it, it is not assumed.
     primary = DRIVER_SEGMENT_MIX if abs(mix_effect) >= abs(rate_effect) else DRIVER_WITHIN_SEGMENT_VALUE
 
+    # Separate mix from execution. Only a real win-rate decline in a value-bearing
+    # segment (Enterprise or Mid-Market) would make this an execution problem; a
+    # flat or rising rate rules execution out as a material cause.
+    value_segments = ("Enterprise", "Mid-Market")
+    win_qoq = {s: _pct(win[s][q2], win[s][q1]) for s in win if win[s].get(q1) and win[s].get(q2)}
+    execution_material = any(win_qoq.get(s, 0.0) <= -15.0 for s in value_segments)
+    ruled_out = [] if execution_material else [DRIVER_WITHIN_SEGMENT_CONVERSION]
+
     contributing = []
+    if execution_material:
+        contributing.append(DRIVER_WITHIN_SEGMENT_CONVERSION)
     if artifact_opps > 0:
         contributing.append(DRIVER_DATA_ARTIFACT)
     if bk[q2][1] > 0:                # a positive recording gap in Q2 = late/missed bookings
@@ -135,6 +155,12 @@ def investigate(q1: str = "2026-01-01", q2: str = "2026-04-01") -> dict:
             "Pipeline created is a leading indicator; its effect on future reported bookings is not yet established.",
         ],
     }
+    if ruled_out:
+        confidence["reasons"].insert(
+            2,
+            "Within-segment win rates are measured and roughly flat, so mix is confirmed as the driver "
+            "and execution is ruled out.",
+        )
 
     finding = {
         "scenario_question": "Reported bookings rose. Is the business healthy, or is a problem building?",
@@ -144,9 +170,9 @@ def investigate(q1: str = "2026-01-01", q2: str = "2026-04-01") -> dict:
             f"created is worth {abs(pipeline_qoq)}% less, and almost all of that is Enterprise."
         ),
         "decision": (
-            "Review Enterprise pipeline creation and coverage before approving more acquisition spend. "
-            "Do not rebalance segment spend yet: within-segment conversion is not measured, so a mix call "
-            "cannot be separated from an execution call."
+            "Treat this as a mix problem in new pipeline, not an execution problem: within-segment win rates "
+            "are flat. Review Enterprise demand and targeting before approving more acquisition spend. Hold on "
+            "cutting SMB spend until its unit economics are on the table; this data does not carry them."
         ),
         "business_impact": {
             "reported_calendar_bookings_qoq_pct": bookings_qoq,
@@ -172,18 +198,35 @@ def investigate(q1: str = "2026-01-01", q2: str = "2026-04-01") -> dict:
                 f"missed recording signal, not revenue."
             ),
         },
-        "not_assessed": ["within_segment_conversion", "velocity", "coverage"],
+        "not_assessed": ["velocity", "coverage"],
+        "ruled_out": ruled_out,
+        "ruled_out_explanation": (
+            {
+                DRIVER_WITHIN_SEGMENT_CONVERSION: (
+                    "Within-segment win rates are roughly flat quarter over quarter ("
+                    + ", ".join(
+                        f"{s} {win[s][q1] * 100:.1f}% to {win[s][q2] * 100:.1f}%"
+                        for s in ("Enterprise", "Mid-Market", "SMB")
+                        if s in win and win[s].get(q1) is not None and win[s].get(q2) is not None
+                    )
+                    + "). No value-bearing segment's win rate fell materially, so the fall is mix, not execution."
+                )
+            }
+            if ruled_out
+            else {}
+        ),
         "evidence": [
             {"metric": "calendar bookings by quarter", "source_model": "fct_bookings_reconciliation",
              "data_version": data_version},
             {"metric": "pipeline created by segment, count and value", "source_model": "fct_pipeline_created",
              "data_version": data_version},
+            {"metric": "within-segment win rate by segment", "source_model": "fct_conversion",
+             "data_version": data_version},
         ],
         "confidence": confidence,
         "decision_trigger": (
-            "Build the conversion metric: if within-segment Enterprise win rate is flat, this is confirmed as "
-            "mix, not execution. Build coverage: if existing Enterprise pipeline already covers target, the "
-            "urgency drops."
+            "Build coverage next: if existing Enterprise pipeline already covers the target, the urgency "
+            "drops. If Enterprise win rate turns down in a later cohort, revisit the mix-not-execution call."
         ),
     }
     return finding

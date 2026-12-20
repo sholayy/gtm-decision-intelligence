@@ -13,6 +13,10 @@ vars:
   # consistent-definition metrics so the artifact cannot pose as growth. Another
   # company sets its own value here.
   definition_change_lead_type: content_syndication
+  # Equal-maturity window for the cohort win rate: a lead counts as won only if
+  # its deal closed within this many days of the lead being created. Comparing
+  # quarters on the same window stops a win-rate change from being a timing artifact.
+  maturity_days: 180
 
 models:
   gtm:

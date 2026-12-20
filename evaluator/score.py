@@ -55,19 +55,26 @@ def evaluate(finding: dict, truth_dir: Path = ROOT / "_truth") -> dict:
 
     asserted = [finding["primary_driver"], *finding.get("contributing", [])]
     deferred = set(finding.get("not_assessed", []))
+    ruled_out = set(finding.get("ruled_out", []))   # assessed and dismissed as immaterial
 
     primary_hit = finding["primary_driver"] == expected_dominant
     unsupported = [c for c in asserted if c not in signal_codes]
+    # A false dismissal: the engine ruled out the dominant cause. That is the
+    # worst error, worse than missing it, so it fails the verdict outright.
+    false_dismissal = expected_dominant in ruled_out
 
     caught = sorted({c for c in asserted if c in signal_codes})
+    assessed_ruled_out = sorted({c for c in signal_codes if c in ruled_out})
     deferred_honestly = sorted({c for c in signal_codes if c in deferred})
-    not_addressed = sorted({c for c in signal_codes if c not in asserted and c not in deferred})
+    not_addressed = sorted(
+        {c for c in signal_codes if c not in asserted and c not in deferred and c not in ruled_out}
+    )
 
     traceable = bool(finding.get("evidence")) and all(
         e.get("data_version") == finding.get("data_version") for e in finding["evidence"]
     )
 
-    verdict = "PASS" if (primary_hit and not unsupported and traceable) else "FAIL"
+    verdict = "PASS" if (primary_hit and not unsupported and traceable and not false_dismissal) else "FAIL"
 
     return {
         "verdict": verdict,
@@ -76,7 +83,9 @@ def evaluate(finding: dict, truth_dir: Path = ROOT / "_truth") -> dict:
         "dominant_cause_named": finding["primary_driver"],
         "primary_cause_hit": primary_hit,
         "unsupported_claims": unsupported,
+        "false_dismissal_of_dominant_cause": false_dismissal,
         "mechanisms_caught": caught,
+        "mechanisms_assessed_and_ruled_out": assessed_ruled_out,
         "mechanisms_deferred_honestly": deferred_honestly,
         "mechanisms_not_addressed": not_addressed,
         "every_claim_traceable_to_data_version": traceable,
