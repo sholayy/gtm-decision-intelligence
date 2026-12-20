@@ -28,8 +28,8 @@ models:
     description: >
       Within-segment conversion by quarter and segment, consistent definition.
       lead_to_opp_rate is leads that became opportunities; win_rate is the matured
-      win rate (won within maturity_days of the lead). Flat win_rate across quarters
-      means the decline is mix, not execution.
+      win rate (won within the segment's own maturity window of the lead). Flat
+      win_rate across quarters means the decline is mix, not execution.
     columns:
       - name: quarter
         tests: [not_null]

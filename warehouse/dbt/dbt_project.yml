@@ -13,10 +13,17 @@ vars:
   # consistent-definition metrics so the artifact cannot pose as growth. Another
   # company sets its own value here.
   definition_change_lead_type: content_syndication
-  # Equal-maturity window for the cohort win rate: a lead counts as won only if
-  # its deal closed within this many days of the lead being created. Comparing
-  # quarters on the same window stops a win-rate change from being a timing artifact.
-  maturity_days: 180
+  # Maturity window for the cohort win rate, per segment: a lead counts as won
+  # only if its deal closed within this many days of the lead. Set from the
+  # observed ~90th-percentile lead-to-close time per segment (ENT ~111, MM ~70,
+  # SMB ~32 in this data), with a small margin. Per segment so a fast segment is
+  # judged fast instead of waiting on a slow one's clock. A longer window buys
+  # nothing here: every won deal closes within 150 days of its lead. Retune these
+  # to a deployment's own close-time distribution.
+  maturity_days_enterprise: 120
+  maturity_days_mid_market: 75
+  maturity_days_smb: 35
+  maturity_days_default: 120
   # Coverage is a forward, point-in-time read: open pipeline as of this vantage
   # date, against the target for the period ahead.
   coverage_as_of: "2026-07-01"

@@ -1,8 +1,11 @@
 -- Within-segment conversion: the metric that separates mix from execution.
 -- For each lead cohort (quarter of lead creation, consistent definition) and
 -- segment: how many leads became opportunities, and the matured win rate, where
--- a lead counts as won only if its deal closed within maturity_days of the lead.
--- Comparing quarters on one maturity window is what makes a win-rate change real
+-- a lead counts as won only if its deal closed within its segment's maturity
+-- window of the lead. Each segment has its own window, set to about its observed
+-- 90th-percentile lead-to-close time (see dbt_project.yml), so a fast segment is
+-- judged fast instead of waiting on a slow one's clock. Comparing a segment
+-- quarter over quarter on a fixed window is what makes a win-rate change real
 -- rather than a timing artifact. Grain: one row per quarter per segment.
 with cohort as (
     select
@@ -21,7 +24,13 @@ joined as (
         o.opportunity_id,
         (o.is_won
          and o.closed_at is not null
-         and o.closed_at <= c.created_at + make_interval(days => {{ var("maturity_days", 180) }})) as matured_win
+         and o.closed_at <= c.created_at + make_interval(days =>
+               case c.segment
+                 when 'Enterprise' then {{ var("maturity_days_enterprise", 120) }}
+                 when 'Mid-Market' then {{ var("maturity_days_mid_market", 75) }}
+                 when 'SMB'        then {{ var("maturity_days_smb", 35) }}
+                 else {{ var("maturity_days_default", 120) }}
+               end)) as matured_win
     from cohort c
     left join {{ ref('stg_opportunities') }} o on o.lead_id = c.lead_id
 )
