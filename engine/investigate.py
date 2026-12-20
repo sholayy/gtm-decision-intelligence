@@ -43,6 +43,16 @@ def _connect():
     )
 
 
+def _period_target() -> float:
+    """The coverage target. It is a customer input (quota or plan), not CRM data,
+    so it lives in one place, the project's dbt vars, and the engine reads it from
+    there rather than hardcoding a second copy. Default is a labeled placeholder."""
+    import yaml
+
+    cfg = yaml.safe_load((ROOT / "warehouse" / "dbt" / "dbt_project.yml").read_text())
+    return float((cfg.get("vars") or {}).get("period_target", 70000000))
+
+
 def _pct(now: float, before: float) -> float:
     return round(100.0 * (now / before - 1.0), 1) if before else 0.0
 
@@ -102,6 +112,17 @@ def investigate(q1: str = "2026-01-01", q2: str = "2026-04-01") -> dict:
     win = {}
     for segment, quarter, win_rate in cur.fetchall():
         win.setdefault(segment, {})[str(quarter)] = float(win_rate)
+
+    # Forward read: open pipeline as of the vantage date (coverage mart).
+    cur.execute(
+        "select segment, open_pipeline_value, as_of_date "
+        "from analytics.fct_coverage order by segment"
+    )
+    open_by_seg = {}
+    coverage_as_of = None
+    for segment, value, as_of_date in cur.fetchall():
+        open_by_seg[segment] = float(value)
+        coverage_as_of = str(as_of_date)
     conn.close()
 
     # Totals and shares on the consistent basis.
@@ -122,6 +143,13 @@ def investigate(q1: str = "2026-01-01", q2: str = "2026-04-01") -> dict:
     ent_share_q1 = round(100.0 * ent1[1] / v1_total, 1) if v1_total else 0.0
     ent_share_q2 = round(100.0 * ent2[1] / v2_total, 1) if v2_total else 0.0
     artifact_opps = rep_count[q2] - cons_count[q2]   # junk opps the definition change added
+
+    # Forward coverage. Open pipeline is measured from data; the target is an
+    # assumed customer input, so the ratio is reported as contingent on it.
+    total_open = sum(open_by_seg.values())
+    ent_open_share = round(100.0 * open_by_seg.get("Enterprise", 0.0) / total_open, 1) if total_open else 0.0
+    period_target = _period_target()
+    coverage_ratio = round(total_open / period_target, 2) if period_target else None
 
     # The engine's call. Primary driver is whichever effect dominates the value
     # change; here the decomposition decides it, it is not assumed.
@@ -198,7 +226,7 @@ def investigate(q1: str = "2026-01-01", q2: str = "2026-04-01") -> dict:
                 f"missed recording signal, not revenue."
             ),
         },
-        "not_assessed": ["velocity", "coverage"],
+        "not_assessed": ["velocity"],
         "ruled_out": ruled_out,
         "ruled_out_explanation": (
             {
@@ -222,11 +250,31 @@ def investigate(q1: str = "2026-01-01", q2: str = "2026-04-01") -> dict:
              "data_version": data_version},
             {"metric": "within-segment win rate by segment", "source_model": "fct_conversion",
              "data_version": data_version},
+            {"metric": "open pipeline as of the vantage date, by segment", "source_model": "fct_coverage",
+             "data_version": data_version},
         ],
+        "forward_read": {
+            "as_of": coverage_as_of,
+            "open_pipeline_value": round(total_open),
+            "open_pipeline_by_segment": {s: round(v) for s, v in open_by_seg.items()},
+            "enterprise_share_of_open_pct": ent_open_share,
+            "assumed_period_target": round(period_target),
+            "coverage_ratio": coverage_ratio,
+            "target_is_assumed_input": True,
+            "note": (
+                "Open pipeline is measured from data and stands on its own. The target is a customer "
+                "input (quota or plan), not present in CRM data; the coverage ratio holds only for the "
+                "assumed target shown and recomputes when the real number is set. The vantage date is a "
+                "chosen point (start of the quarter being covered), configurable in the project."
+            ),
+        },
         "confidence": confidence,
         "decision_trigger": (
-            "Build coverage next: if existing Enterprise pipeline already covers the target, the urgency "
-            "drops. If Enterprise win rate turns down in a later cohort, revisit the mix-not-execution call."
+            f"Coverage at {coverage_as_of} is {coverage_ratio}x against an assumed ${round(period_target):,.0f} "
+            f"target, with {ent_open_share}% of open pipeline in Enterprise. Set the real Q3 target: if it lands "
+            f"at or below open pipeline, urgency on Enterprise demand eases; if above, the thin Enterprise "
+            f"pipeline is a Q3 gap, not just a Q2 mix story. If Enterprise win rate turns down in a later "
+            f"cohort, revisit the mix-not-execution call."
         ),
     }
     return finding
