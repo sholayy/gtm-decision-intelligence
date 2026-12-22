@@ -44,3 +44,16 @@ models:
     columns:
       - name: segment
         tests: [not_null]
+  - name: fct_velocity
+    description: >
+      Time in each stage by cohort quarter and segment, from the stage-history
+      timeline. median_days_in_stage and p75_days_in_stage per stage; terminal
+      stages carry no duration. Retrospective, no assumptions. Stable stage times
+      quarter over quarter are consistent with a mix story, not slowing execution.
+    columns:
+      - name: quarter
+        tests: [not_null]
+      - name: segment
+        tests: [not_null]
+      - name: stage
+        tests: [not_null]

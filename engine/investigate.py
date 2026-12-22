@@ -123,6 +123,17 @@ def investigate(q1: str = "2026-01-01", q2: str = "2026-04-01") -> dict:
     for segment, value, as_of_date in cur.fetchall():
         open_by_seg[segment] = float(value)
         coverage_as_of = str(as_of_date)
+
+    # Stage velocity: median days in each stage by segment, both quarters. A
+    # second execution check, independent of win rate.
+    cur.execute(
+        "select segment, stage, quarter, median_days_in_stage "
+        "from analytics.fct_velocity where quarter in (%s, %s)",
+        (q1, q2),
+    )
+    vel = {}   # (segment, stage) -> {quarter: median days in stage}
+    for segment, stage, quarter, median_days in cur.fetchall():
+        vel.setdefault((segment, stage), {})[str(quarter)] = float(median_days)
     conn.close()
 
     # Totals and shares on the consistent basis.
@@ -163,6 +174,16 @@ def investigate(q1: str = "2026-01-01", q2: str = "2026-04-01") -> dict:
     execution_material = any(win_qoq.get(s, 0.0) <= -15.0 for s in value_segments)
     ruled_out = [] if execution_material else [DRIVER_WITHIN_SEGMENT_CONVERSION]
 
+    # Stage velocity: a second execution check, independent of win rate. Flat
+    # stage times mean deals move at the same pace. Flag material slowing as any
+    # value-segment stage median rising more than 25% quarter over quarter.
+    vel_qoq = [
+        _pct(d[q2], d[q1])
+        for (seg, _stage), d in vel.items()
+        if seg in value_segments and d.get(q1) and d.get(q2)
+    ]
+    velocity_flat = bool(vel_qoq) and not any(x >= 25.0 for x in vel_qoq)
+
     contributing = []
     if execution_material:
         contributing.append(DRIVER_WITHIN_SEGMENT_CONVERSION)
@@ -188,6 +209,12 @@ def investigate(q1: str = "2026-01-01", q2: str = "2026-04-01") -> dict:
             2,
             "Within-segment win rates are measured and roughly flat, so mix is confirmed as the driver "
             "and execution is ruled out.",
+        )
+    if velocity_flat:
+        confidence["reasons"].insert(
+            3,
+            "Stage velocity is flat quarter over quarter in every value segment, a second execution check "
+            "that agrees with win rate: deals move at the same pace, they are not stalling.",
         )
 
     finding = {
@@ -226,7 +253,7 @@ def investigate(q1: str = "2026-01-01", q2: str = "2026-04-01") -> dict:
                 f"missed recording signal, not revenue."
             ),
         },
-        "not_assessed": ["velocity"],
+        "not_assessed": [],
         "ruled_out": ruled_out,
         "ruled_out_explanation": (
             {
@@ -251,6 +278,8 @@ def investigate(q1: str = "2026-01-01", q2: str = "2026-04-01") -> dict:
             {"metric": "within-segment win rate by segment", "source_model": "fct_conversion",
              "data_version": data_version},
             {"metric": "open pipeline as of the vantage date, by segment", "source_model": "fct_coverage",
+             "data_version": data_version},
+            {"metric": "median days in stage by segment and quarter", "source_model": "fct_velocity",
              "data_version": data_version},
         ],
         "forward_read": {
