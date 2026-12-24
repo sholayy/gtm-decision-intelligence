@@ -13,7 +13,7 @@ with cohort as (
         segment,
         created_at,
         date_trunc('quarter', created_at)::date as quarter
-    from {{ ref('stg_leads') }}
+    from {{ ref('int_leads_clean') }}
     where lead_type <> '{{ var("definition_change_lead_type") }}'
 ),
 joined as (
@@ -32,7 +32,7 @@ joined as (
                  else {{ var("maturity_days_default", 120) }}
                end)) as matured_win
     from cohort c
-    left join {{ ref('stg_opportunities') }} o on o.lead_id = c.lead_id
+    left join {{ ref('int_opportunities_clean') }} o on o.lead_id = c.lead_id
 )
 select
     quarter,

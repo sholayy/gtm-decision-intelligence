@@ -9,7 +9,7 @@ with as_of as (
 ),
 open_pipeline as (
     select o.segment, o.amount
-    from {{ ref('stg_opportunities') }} o, as_of
+    from {{ ref('int_opportunities_clean') }} o, as_of
     where o.created_at <= as_of.d
       and (o.closed_at is null or o.closed_at > as_of.d)
 )

@@ -21,7 +21,7 @@ durations as (
         e.stage,
         (e.next_entered_at::date - e.entered_at::date)     as days_in_stage
     from events e
-    join {{ ref('stg_opportunities') }} o on o.opportunity_id = e.opportunity_id
+    join {{ ref('int_opportunities_clean') }} o on o.opportunity_id = e.opportunity_id
     where e.next_entered_at is not null   -- drop the terminal stage, which has no exit
 )
 select

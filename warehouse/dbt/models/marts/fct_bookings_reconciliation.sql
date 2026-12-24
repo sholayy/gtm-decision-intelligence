@@ -9,7 +9,7 @@ with bookings as (
         date_trunc('quarter', booked_at)::date as quarter,
         sum(booked_amount)                      as calendar_bookings,
         count(*)                                as booking_count
-    from {{ ref('stg_bookings') }}
+    from {{ ref('int_bookings_clean') }}
     where booked_at is not null
     group by 1
 ),
@@ -18,7 +18,7 @@ won as (
         date_trunc('quarter', closed_at)::date  as quarter,
         sum(amount)                             as won_amount_by_close,
         count(*)                                as closed_won_count
-    from {{ ref('stg_opportunities') }}
+    from {{ ref('int_opportunities_clean') }}
     where is_won and closed_at is not null
     group by 1
 )

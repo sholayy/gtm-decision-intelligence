@@ -1,0 +1,39 @@
+version: 2
+
+models:
+  - name: int_leads_flagged
+    description: >
+      Leads with a dq_reason: duplicate_lead for an integration-retry duplicate
+      (same account, type, channel, segment re-inserted), null if clean.
+    columns:
+      - name: lead_id
+        tests: [not_null]
+  - name: int_opportunities_flagged
+    description: >
+      Opportunities with a dq_reason: out_of_order_timestamp when the close date
+      precedes the create date, null if clean.
+    columns:
+      - name: opportunity_id
+        tests: [not_null]
+  - name: int_bookings_flagged
+    description: >
+      Bookings with a dq_reason: orphan_booking, amount_mismatch or
+      duplicate_booking, null if clean. The revenue source, most anomaly-prone.
+    columns:
+      - name: booking_id
+        tests: [not_null]
+  - name: int_leads_clean
+    description: Leads with dq anomalies removed. What the marts read.
+    columns:
+      - name: lead_id
+        tests: [not_null, unique]
+  - name: int_opportunities_clean
+    description: Opportunities with dq anomalies removed. What the marts read.
+    columns:
+      - name: opportunity_id
+        tests: [not_null, unique]
+  - name: int_bookings_clean
+    description: Bookings with dq anomalies removed. What the reconciliation mart reads.
+    columns:
+      - name: booking_id
+        tests: [not_null, unique]

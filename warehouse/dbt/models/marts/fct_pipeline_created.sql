@@ -9,8 +9,8 @@ with opp as (
         o.created_at,
         o.amount,
         l.lead_type
-    from {{ ref('stg_opportunities') }} o
-    join {{ ref('stg_leads') }} l on o.lead_id = l.lead_id
+    from {{ ref('int_opportunities_clean') }} o
+    join {{ ref('int_leads_clean') }} l on o.lead_id = l.lead_id
 )
 select
     date_trunc('quarter', created_at)::date                                            as quarter,

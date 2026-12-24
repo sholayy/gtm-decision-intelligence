@@ -57,3 +57,13 @@ models:
         tests: [not_null]
       - name: stage
         tests: [not_null]
+  - name: fct_data_quality
+    description: >
+      What the integrity layer caught, by entity and reason. Every row here was
+      removed from the clean models the marts read, so no metric is computed on
+      it. The standing data-quality check a reviewer reads first.
+    columns:
+      - name: entity
+        tests: [not_null]
+      - name: dq_reason
+        tests: [not_null]
