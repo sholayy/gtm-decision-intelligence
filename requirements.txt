@@ -1,4 +1,12 @@
-# Core. Versions left open for now; pin them before a pilot.
+# Core data + tests. Versions left open for now; pin them before a pilot.
 pandas
 numpy
 pytest
+
+# Metric layer and engine
+psycopg2-binary
+dbt-postgres
+PyYAML
+
+# Model planner only (agent.run --planner model); the reference planner needs none of this
+anthropic

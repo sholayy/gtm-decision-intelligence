@@ -5,8 +5,8 @@ gtm:
       type: postgres
       host: "{{ env_var('PGHOST', 'localhost') }}"
       port: "{{ env_var('PGPORT', '5432') | int }}"
-      user: "{{ env_var('PGUSER', 'postgres') }}"
-      password: "{{ env_var('PGPASSWORD', '') }}"
+      user: "{{ env_var('PGUSER', 'gtm') }}"
+      password: "{{ env_var('PGPASSWORD', 'gtm') }}"
       dbname: "{{ env_var('PGDATABASE', 'gtm') }}"
       schema: analytics
       threads: 4

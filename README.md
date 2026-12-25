@@ -37,15 +37,31 @@ Python for the engine, PostgreSQL and dbt for the metric layer, a synthetic data
 
 ## Run it
 
-```bash
-# Install dependencies
-pip install -r requirements.txt
+All commands run from the repository root.
 
-# Generate the dataset (writes data/ and the sealed _truth/)
+```bash
+# 1. Install dependencies
+pip3 install -r requirements.txt
+
+# 2. Generate the dataset (writes data/ and the sealed _truth/)
 python3 -m generator.generate
 
-# Run the checks: reproducibility, referential integrity, controlled anomalies,
-# ground-truth isolation, and basic realism
+# 3. Start the local warehouse (Postgres on 5432, user and password gtm)
+docker compose -f warehouse/docker-compose.yml up -d
+
+# 4. Load the CSVs, then build and test every model
+python3 -m warehouse.load_csv
+cd warehouse/dbt && dbt build --profiles-dir . && cd ../..
+
+# 5. Investigate. The reference planner is deterministic and needs no API key.
+python3 -m agent.run
+
+# 6. Optional: let a model do the reasoning (set your own key first)
+export ANTHROPIC_API_KEY=...          # your key from console.anthropic.com
+export AGENT_MODEL=claude-sonnet-5-5
+python3 -m agent.run --planner model --runs 20
+
+# Tests only
 python3 -m pytest tests/ -q
 ```
 
