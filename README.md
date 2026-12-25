@@ -21,7 +21,7 @@ In the demonstration data every reported number looks healthy: leads are up abou
 
 ## How it is built
 
-Python for the engine, PostgreSQL and dbt for the metric layer, a synthetic data generator with a sealed ground truth so the engine can be benchmarked honestly: the generator knows the planted cause, the engine never sees it, and a separate evaluator scores one against the other. The generator validates its own output on every run (`generator/validate.py`), and the engine reads through a single door (`contract/loader.py`) that has no path to the answers. A later increment adds a Streamlit workspace and a grounded LLM layer that explains findings without ever calculating a number itself.
+Python for the engine, PostgreSQL and dbt for the metric layer, a synthetic data generator with a sealed ground truth so the engine can be benchmarked honestly: the generator knows the planted cause, the engine never sees it, and a separate evaluator scores one against the other. The generator validates its own output on every run (`generator/validate.py`), and the engine reads through a single door (`contract/loader.py`) that has no path to the answers. The engine's reasoning sits behind a planner interface: a deterministic reference planner reproduces it exactly and needs no API key, and a model planner hands the same tools to an LLM. Both emit the same decision brief and are scored by the same evaluator, so the model is measured, never trusted on faith. An integrity layer quarantines data-quality anomalies (orphan, duplicate, out-of-order, and mismatched records) before any metric is computed, and a second evaluator grades that catch against a sealed anomaly registry. A later increment adds a Streamlit workspace.
 
 ## Repository layout
 
@@ -30,8 +30,9 @@ Python for the engine, PostgreSQL and dbt for the metric layer, a synthetic data
 - `warehouse/` the metric layer, PostgreSQL and dbt: a CSV loader, typed staging models, and the marts that reconcile reported numbers to source
 - `data/` the generated, engine-visible dataset (six tables: accounts, leads, opportunities, opportunity_stage_history, activities, bookings)
 - `_truth/` the sealed ground truth (the engine must never read this)
-- `engine/` the investigation engine: reads the marts and emits a structured decision-brief finding, with no path to the truth
-- `evaluator/` scores a finding against the sealed truth, the only component allowed to read it
+- `engine/` the investigation engine: the shared reasoning (`reason.py`) and the scripted path that reads the marts and emits a structured decision-brief finding, with no path to the truth
+- `agent/` the same investigation as an agent: a tool catalog over the marts, a shared contract, the loop, and two planners (a deterministic reference planner that needs no key, and an optional model planner)
+- `evaluator/` scores a finding against the sealed truth, and grades the integrity layer's catch against the sealed anomaly registry; the only component allowed to read the truth
 - `tests/` generator, contract, integrity, and engine/evaluator tests
 - `docs/` design documents: the spec (`00`), the dataset design (`01`), the requirements and data contract (`02`), and the metrics glossary (`03`)
 
@@ -64,6 +65,15 @@ python3 -m agent.run --planner model --runs 20
 # Tests only
 python3 -m pytest tests/ -q
 ```
+
+## The agent, and why it runs free
+
+The investigation runs two ways, behind one loop and one contract:
+
+- The reference planner is deterministic. It reads every tool and reasons with the shared `build_finding`, so it needs no API key, costs nothing, and runs in CI. It is the known-good baseline that proves the pipeline is correct: `python3 -m agent.run` scores a perfect run against the sealed truth.
+- The model planner hands the same tools to an LLM and lets it choose what to read and write the brief itself, under the same grounding rule. It is opt-in and uses your own key (`--planner model --runs N`). The harness then reports how often the model names the real cause and how often it stays free of unsupported claims across the runs.
+
+The point is that the model is graded, not trusted. Both planners are scored by the same sealed-truth evaluator, the paid path is optional, and nothing about the system's correctness depends on spending money.
 
 ## A note on the data
 
