@@ -8,5 +8,8 @@ psycopg2-binary
 dbt-postgres
 PyYAML
 
+# Forecasting chart (forecast.plot)
+matplotlib
+
 # Model planner only (agent.run --planner model); the reference planner needs none of this
 anthropic
