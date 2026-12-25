@@ -299,7 +299,7 @@ def generate(sc: Scenario = HERO, data_dir: Path = DATA_DIR, truth_dir: Path = T
                      sp.cycle_days_mean, sp.cycle_days_sigma)
 
     # --- Controlled operational anomalies ---------------------------------
-    _inject_anomalies(sc, rng, leads, opps, bookings, anomalies)
+    _inject_anomalies(sc, rng, leads, opps, bookings, anomalies, next_id)
 
     # --- Frames, dtypes, and output ---------------------------------------
     frames = {
@@ -325,14 +325,15 @@ def generate(sc: Scenario = HERO, data_dir: Path = DATA_DIR, truth_dir: Path = T
     return _observed_summary(sc, frames, data_version)
 
 
-def _inject_anomalies(sc, rng, leads, opps, bookings, anomalies):
+def _inject_anomalies(sc, rng, leads, opps, bookings, anomalies, next_id):
     n = sc.anomalies
 
     # Duplicate leads: same account re-inserted under a new lead_id (a dedup trap).
+    # The new id continues the normal sequence, so the duplicate is invisible by id
+    # and must be caught by content. The registry records whatever id was assigned.
     for src in rng.choice(len(leads), size=n["duplicate_leads"], replace=False):
         orig = leads[int(src)]
-        sc_i = len([a for a in anomalies if a["type"] == "duplicate_lead"]) + 1
-        dup_id = f"LEAD-DUP-{sc_i:04d}"
+        dup_id = next_id("lead", "LEAD")
         dup = dict(orig); dup["lead_id"] = dup_id
         dup["created_at"] = orig["created_at"] + pd.Timedelta(minutes=int(rng.integers(1, 90)))
         leads.append(dup)
@@ -353,7 +354,7 @@ def _inject_anomalies(sc, rng, leads, opps, bookings, anomalies):
     dup_targets = rng.choice(len(bookings), size=n["duplicate_bookings"], replace=False)
     for i, src in enumerate(dup_targets, 1):
         orig = bookings[int(src)]
-        dup = dict(orig); dup["booking_id"] = f"BK-DUP-{i:04d}"
+        dup = dict(orig); dup["booking_id"] = next_id("bk", "BK")
         bookings.append(dup)
         anomalies.append({"type": "duplicate_booking", "booking_id": dup["booking_id"],
                           "duplicate_of": orig["booking_id"], "opportunity_id": orig["opportunity_id"]})
@@ -368,8 +369,8 @@ def _inject_anomalies(sc, rng, leads, opps, bookings, anomalies):
 
     # Orphan bookings: a booking that points at no real opportunity.
     for i in range(1, n["orphan_bookings"] + 1):
-        ghost = f"OPP-GHOST-{i:04d}"
-        bid = f"BK-ORPH-{i:04d}"
+        ghost = next_id("opp", "OPP")   # a normal-looking opp id that is never added to opps
+        bid = next_id("bk", "BK")
         bookings.append({"booking_id": bid, "opportunity_id": ghost,
                          "account_id": leads[int(rng.integers(0, len(leads)))]["account_id"],
                          "booked_amount": round(_lognormal(rng, 20000, 0.5), 2),
