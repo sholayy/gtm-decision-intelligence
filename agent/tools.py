@@ -28,8 +28,8 @@ def _connect():
     return psycopg2.connect(
         host=os.environ.get("PGHOST", "localhost"),
         port=int(os.environ.get("PGPORT", "5432")),
-        user=os.environ.get("PGUSER", "postgres"),
-        password=os.environ.get("PGPASSWORD", ""),
+        user=os.environ.get("PGUSER", "gtm"),
+        password=os.environ.get("PGPASSWORD", "gtm"),
         dbname=os.environ.get("PGDATABASE", "gtm"),
     )
 
