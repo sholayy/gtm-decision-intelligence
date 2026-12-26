@@ -84,6 +84,20 @@ def data_quality() -> list[dict]:
     return _rows("select * from analytics.fct_data_quality order by entity, dq_reason")
 
 
+def forecast_backtest() -> dict:
+    """Maturation-curve forecast of each cohort's final conversion, backtested
+    against actual. The forward read with no fixed window."""
+    from forecast.maturation import backtest
+    return backtest()
+
+
+def decision_economics() -> dict:
+    """Value per lead by segment, the dollar cost of the mix shift at constant
+    volume, and the reallocation break-even. Prices the decision."""
+    from decision.economics import economics
+    return economics()
+
+
 # Registry the planners read. description is written for a model choosing tools;
 # input_schema is empty because every tool is a zero-argument read.
 TOOLS = [
@@ -114,6 +128,14 @@ TOOLS = [
      "description": "Data-quality anomalies caught and quarantined before the marts, by entity and reason. "
                     "Confirms the numbers were computed on clean records.",
      "fn": data_quality},
+    {"name": "forecast_backtest",
+     "description": "Maturation-curve forecast of each cohort's final conversion, backtested against actual. "
+                    "The forward read that needs no fixed maturity window.",
+     "fn": forecast_backtest},
+    {"name": "decision_economics",
+     "description": "Value per lead by segment, the dollar cost of the Q2 mix shift at constant lead volume, "
+                    "and the reallocation break-even. Turns the diagnosis into a priced decision.",
+     "fn": decision_economics},
 ]
 
 TOOLS_BY_NAME = {t["name"]: t for t in TOOLS}

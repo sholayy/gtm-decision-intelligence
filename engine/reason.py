@@ -236,6 +236,9 @@ def build_finding(tool_results: dict, q1: str = "2026-01-01", q2: str = "2026-04
                 "chosen point (start of the quarter being covered), configurable in the project."
             ),
         },
+        "forecast": tool_results.get("forecast_backtest"),
+        "decision_economics": tool_results.get("decision_economics"),
+        "bottom_line": (tool_results.get("decision_economics") or {}).get("headline"),
         "confidence": confidence,
         "decision_trigger": (
             f"Coverage at {coverage_as_of} is {coverage_ratio}x against an assumed ${round(period_target):,.0f} "
