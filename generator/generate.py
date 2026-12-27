@@ -43,6 +43,15 @@ TRUTH_DIR = ROOT / "_truth"
 SCHEMA_VERSION = schema.SCHEMA_VERSION
 
 INDUSTRIES = ["SaaS", "Fintech", "Healthcare", "Retail", "Manufacturing", "Logistics", "Media"]
+# Within-segment conversion signal. Some verticals genuinely close better than
+# others inside the same segment. These multipliers average to 1 across the
+# uniform industry draw, so each segment's mean win rate is preserved and the
+# mix-versus-execution diagnosis is untouched. What they add is real per-lead
+# signal for a lead-scoring model to learn, and they are the same in Q1 and Q2.
+INDUSTRY_WIN_MULT = {
+    "SaaS": 1.25, "Fintech": 1.35, "Healthcare": 1.10, "Retail": 0.80,
+    "Manufacturing": 0.85, "Logistics": 0.90, "Media": 0.75,
+}  # sum 7.00 over 7 industries -> mean 1.0
 REGIONS = ["NA-East", "NA-West", "EMEA", "APAC"]
 REP_POOL = [f"rep_{i:02d}" for i in range(1, 11)]
 ACTIVITY_TYPES = ["call", "email", "meeting"]
@@ -171,8 +180,9 @@ def generate(sc: Scenario = HERO, data_dir: Path = DATA_DIR, truth_dir: Path = T
         censored at the cutoff. Appends rows; returns nothing."""
         aid = next_id("acc", "ACC")
         acct_created = pd.Timestamp(created) - pd.Timedelta(days=int(rng.integers(0, 120)))
+        industry = INDUSTRIES[int(rng.integers(0, len(INDUSTRIES)))]
         accounts.append({"account_id": aid, "segment": segment,
-                         "industry": INDUSTRIES[int(rng.integers(0, len(INDUSTRIES)))],
+                         "industry": industry,
                          "region": REGIONS[int(rng.integers(0, len(REGIONS)))],
                          "employee_count": _employee_count(rng, segment),
                          "created_at": acct_created})
@@ -181,7 +191,10 @@ def generate(sc: Scenario = HERO, data_dir: Path = DATA_DIR, truth_dir: Path = T
         leads.append({"lead_id": lid, "account_id": aid, "created_at": created_ts,
                       "segment": segment, "channel": channel, "lead_type": lead_type})
 
-        true_won = rng.random() < max(0.001, min(0.95, win_rate))
+        # Industry modulates the segment win rate within the segment. The
+        # multipliers average to 1, so the segment mean is preserved; the spread
+        # is the per-lead signal a scorer can learn from.
+        true_won = rng.random() < max(0.001, min(0.95, win_rate * INDUSTRY_WIN_MULT[industry]))
         make_opp = true_won or (rng.random() < sc.lost_opp_rate)
         if not make_opp:
             return

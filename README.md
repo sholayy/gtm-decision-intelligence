@@ -33,6 +33,9 @@ Python for the engine, PostgreSQL and dbt for the metric layer, a synthetic data
 - `engine/` the investigation engine: the shared reasoning (`reason.py`) and the scripted path that reads the marts and emits a structured decision-brief finding, with no path to the truth
 - `agent/` the same investigation as an agent: a tool catalog over the marts, a shared contract, the loop, and two planners (a deterministic reference planner that needs no key, and an optional model planner)
 - `evaluator/` scores a finding against the sealed truth, and grades the integrity layer's catch against the sealed anomaly registry; the only component allowed to read the truth
+- `forecast/` maturation-curve forecasting: learns the close-time curve from a matured cohort and forecasts a young one, with a backtest
+- `scoring/` the per-lead propensity model and its expected-value reallocation output
+- `decision/` the decision economics (value per lead, the priced mix or execution effect) and its chart
 - `tests/` generator, contract, integrity, and engine/evaluator tests
 - `docs/` design documents: the spec (`00`), the dataset design (`01`), the requirements and data contract (`02`), and the metrics glossary (`03`)
 
@@ -74,6 +77,12 @@ The investigation runs two ways, behind one loop and one contract:
 - The model planner hands the same tools to an LLM and lets it choose what to read and write the brief itself, under the same grounding rule. It is opt-in and uses your own key (`--planner model --runs N`). The harness then reports how often the model names the real cause and how often it stays free of unsupported claims across the runs.
 
 The same sealed-truth evaluator scores both planners, the paid path stays optional, and the system's correctness never depends on spending money.
+
+## Scoring leads by expected value
+
+The diagnosis says the mix shifted; the scoring layer says what to do about it. A logistic model trained on the closed Q1 cohort predicts each lead's win probability from its observable attributes (segment, industry, channel, lead type, size), and multiplying by the segment's average deal value gives an expected value per lead. Ranked that way, the top decile of Q2 leads is worth about 90x the bottom, and the top fifth holds roughly three quarters of the expected value. The reallocation call is concrete: fund the profiles above the line (Fintech and SaaS Enterprise), starve the ones below it (Media SMB).
+
+The model edges a segment-only baseline on ranking (AUC 0.64 against 0.63), which is the within-segment signal it found beyond the obvious segment split. One honest limit: the generator builds wins from segment and industry, so on this synthetic data the model recovers that structure rather than discovering a real-world driver. It proves the method and the calibration, not a real-world lift; on real lead data the same pipeline would learn the true signal. Run `python3 -m scoring.propensity` for the numbers and `python3 -m scoring.plot` for the chart.
 
 ## A note on the data
 

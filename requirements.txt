@@ -8,8 +8,11 @@ psycopg2-binary
 dbt-postgres
 PyYAML
 
-# Forecasting chart (forecast.plot)
+# Forecasting and scoring charts (forecast.plot, scoring.plot)
 matplotlib
+
+# Per-lead propensity model (scoring.propensity)
+scikit-learn
 
 # Model planner only (agent.run --planner model); the reference planner needs none of this
 anthropic
