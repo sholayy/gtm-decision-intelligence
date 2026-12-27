@@ -57,7 +57,7 @@ def _load() -> pd.DataFrame:
     conn.close()
     df["lead_created"] = pd.to_datetime(df["lead_created"])
     df["closed_at"] = pd.to_datetime(df["closed_at"])
-    won = df["is_won"].fillna(False).astype(bool) & df["closed_at"].notna()
+    won = (df["is_won"] == True) & df["closed_at"].notna()  # noqa: E712  NaN-safe, no downcast warning
     df["won"] = won
     df["days_to_win"] = np.where(won, (df["closed_at"] - df["lead_created"]).dt.days, np.nan)
     df["cohort"] = df["lead_created"].dt.to_period("Q").dt.start_time
