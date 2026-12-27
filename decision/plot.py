@@ -44,18 +44,27 @@ def main():
     ax1.set_ylim(0, max(vals) * 1.18)
     ax1.grid(alpha=0.2, axis="y")
 
-    labels = ["Actual Q2 mix", "Held at Q1 mix"]
-    totals = [mix["q2_cohort_revenue_actual_mix"], mix["q2_cohort_revenue_held_at_q1_mix"]]
+    # Right panel follows the dominant cause: the mix bridge or the execution bridge.
+    if e.get("dominant_effect") == "execution":
+        ex = e["execution_cost"]
+        labels = ["Actual (Q2 win rates)", "At Q1 win rates"]
+        totals = [ex["q2_cohort_revenue_actual"], ex["q2_cohort_revenue_at_q1_winrates"]]
+        gap = abs(ex["bookings_lost_to_winrate_change"])
+        gap_label, title = "lost to the win-rate drop", "The Q2 execution dip, priced"
+    else:
+        labels = ["Actual Q2 mix", "Held at Q1 mix"]
+        totals = [mix["q2_cohort_revenue_actual_mix"], mix["q2_cohort_revenue_held_at_q1_mix"]]
+        gap = abs(mix["cost_of_the_shift"])
+        gap_label, title = "cost of the shift", "The Q2 mix shift, priced"
     bars2 = ax2.bar(labels, totals, color=["#64748b", "#2563eb"])
     for b, v in zip(bars2, totals):
         ax2.text(b.get_x() + b.get_width() / 2, v, _money(v), ha="center", va="bottom", fontsize=10)
-    gap = mix["cost_of_the_shift"]
     ax2.annotate(
-        f"cost of the shift\n{_money(gap)}",
+        f"{gap_label}\n{_money(gap)}",
         xy=(1, totals[1]), xytext=(0.5, max(totals) * 1.02),
         ha="center", fontsize=11, color="#b91c1c",
     )
-    ax2.set_title("The Q2 mix shift, priced")
+    ax2.set_title(title)
     ax2.set_ylabel("Q2 cohort eventual bookings")
     ax2.set_ylim(0, max(totals) * 1.22)
     ax2.grid(alpha=0.2, axis="y")

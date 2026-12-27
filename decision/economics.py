@@ -103,12 +103,37 @@ def economics(q1: str = "2026-01-01", q2: str = "2026-04-01") -> dict:
     vpl_smb = seg_econ.get("SMB", {}).get("value_per_lead", 0)
     value_premium = vpl_ent - vpl_smb
 
+    # Execution effect: bookings lost to the within-segment win-rate change, at
+    # constant mix and volume. The counterpart to the mix cost, in the same units,
+    # so the brief can show whichever one is the real money problem this quarter.
+    value_segments = ("Enterprise", "Mid-Market")
+    execution_cost = 0.0
+    for s in value_segments:
+        r1, r2 = by.get((q1, s)), by.get((q2, s))
+        if r1 and r2 and r1["leads"] and r2["leads"] and s in seg_econ:
+            conv1, conv2 = r1["wins"] / r1["leads"], r2["wins"] / r2["leads"]
+            execution_cost += r2["leads"] * (conv2 - conv1) * seg_econ[s]["avg_deal_value"]
+    execution_cost = round(execution_cost)
+    dominant = "execution" if abs(execution_cost) > abs(cost_of_shift) else "mix"
+
+    vpl_line = (
+        f"An Enterprise lead is worth ${vpl_ent:,.0f} and an SMB lead ${vpl_smb:,.0f}, "
+        f"about {round(vpl_ent / vpl_smb, 1)}x."
+    )
+    if dominant == "execution":
+        headline = (
+            f"{vpl_line} The money problem this quarter is execution: win rates fell in the value segments, "
+            f"costing about ${abs(execution_cost):,.0f} in eventual bookings at flat mix and volume."
+        )
+    else:
+        headline = (
+            f"{vpl_line} The Q2 mix shift toward SMB is tracking to cost ${cost_of_shift:,.0f} in eventual "
+            f"bookings at the same lead volume."
+        )
+
     return {
-        "headline": (
-            f"An Enterprise lead is worth ${vpl_ent:,.0f} and an SMB lead ${vpl_smb:,.0f}, "
-            f"about {round(vpl_ent / vpl_smb, 1)}x. The Q2 mix shift toward SMB is tracking to cost "
-            f"${cost_of_shift:,.0f} in eventual bookings at the same lead volume."
-        ),
+        "headline": headline,
+        "dominant_effect": dominant,
         "value_per_lead": {s: seg_econ[s]["value_per_lead"] for s in seg_econ},
         "segment_detail": seg_econ,
         "mix_cost": {
@@ -116,6 +141,12 @@ def economics(q1: str = "2026-01-01", q2: str = "2026-04-01") -> dict:
             "q2_cohort_revenue_held_at_q1_mix": round(r_held),
             "cost_of_the_shift": round(cost_of_shift),
             "method": "Q2 lead volume held constant; only the segment mix is swapped to Q1's. Isolates the mix move.",
+        },
+        "execution_cost": {
+            "bookings_lost_to_winrate_change": execution_cost,
+            "q2_cohort_revenue_actual": round(r_actual),
+            "q2_cohort_revenue_at_q1_winrates": round(r_actual - execution_cost),
+            "method": "Mix and volume held constant; only the within-segment win rate changes. Isolates execution.",
         },
         "reallocation_break_even": {
             "value_premium_enterprise_over_smb": round(value_premium),
