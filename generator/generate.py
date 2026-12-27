@@ -496,5 +496,11 @@ def _observed_summary(sc, frames, data_version) -> dict:
 
 
 if __name__ == "__main__":
-    summary = generate()
+    import sys
+    from generator.scenario import SCENARIOS
+
+    sc_id = sys.argv[1].upper() if len(sys.argv) > 1 else "A"
+    if sc_id not in SCENARIOS:
+        raise SystemExit(f"unknown scenario {sc_id!r}; choose from {sorted(SCENARIOS)}")
+    summary = generate(SCENARIOS[sc_id])
     print(json.dumps(summary, indent=2, default=str))

@@ -34,7 +34,7 @@ def _mechanism_code(mechanism: str):
         return DRIVER_DATA_ARTIFACT
     if m.startswith("late_booking_recording"):
         return DRIVER_RECORDING_GAP
-    if m.startswith("small_genuine_enterprise_winrate_dip"):
+    if "winrate_dip" in m or "win_rate_dip" in m:
         return "within_segment_conversion"
     if m.startswith("cohort_immaturity"):
         return "calendar_immaturity"

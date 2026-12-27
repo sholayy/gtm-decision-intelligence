@@ -186,4 +186,78 @@ HERO = Scenario(
     ],
 )
 
-SCENARIOS = {HERO.scenario_id: HERO}
+# ---------------------------------------------------------------------------
+# Scenario B - the control. Same surface symptom (bookings soften) but a
+# different true cause: the lead mix holds steady while within-segment win rates
+# fall for real in the value segments (Enterprise and Mid-Market). This is an
+# execution problem, not a mix problem, and it is the test of whether the engine
+# diagnoses by evidence or just reaches for "mix" every time. The same
+# complications sit on top at lower intensity so the read is not trivial.
+# ---------------------------------------------------------------------------
+EXECUTION_DIP = Scenario(
+    scenario_id="B",
+    title="Win rates fall inside the value segments while mix holds",
+    narrative=(
+        "The lead mix is steady quarter over quarter, so this is not a mix story. "
+        "What changed is execution: Enterprise and Mid-Market win rates dropped "
+        "materially in Q2 while SMB held, so the cohort's matured bookings fall even "
+        "though volume and mix are flat. A smaller reporting-definition inflation and "
+        "some late-recorded bookings sit on top, but the dominant cause is the "
+        "within-segment win-rate decline."
+    ),
+    seed=20261227,
+    warmup_start=date(2025, 10, 1),
+    q1_start=date(2026, 1, 1),
+    q2_end=date(2026, 6, 30),
+    data_cutoff=date(2026, 12, 31),
+    maturity_days=180,
+    leads_per_month_baseline=3000,
+    warmup_ramp=(0.6, 0.75, 0.9),
+    q2_real_uplift=0.03,
+    # Mix held flat: Q2 equals Q1, so the mix effect is ~zero by construction.
+    segment_mix_q1={"SMB": 0.45, "Mid-Market": 0.35, "Enterprise": 0.20},
+    segment_mix_q2={"SMB": 0.45, "Mid-Market": 0.35, "Enterprise": 0.20},
+    channel_mix_q1={"inbound": 0.40, "paid": 0.25, "outbound": 0.20, "partner": 0.15},
+    channel_mix_q2={"inbound": 0.38, "paid": 0.27, "outbound": 0.20, "partner": 0.15},
+    params_q1={
+        "SMB":        SegmentParams(0.060, 8_000,   0.40, 22, 8),
+        "Mid-Market": SegmentParams(0.130, 35_000,  0.45, 52, 15),
+        "Enterprise": SegmentParams(0.200, 140_000, 0.55, 85, 22),
+    },
+    params_q2={
+        # The real change: a material win-rate drop in the value segments, deal
+        # value and cycle unchanged. SMB holds, so this is not across-the-board noise.
+        "SMB":        SegmentParams(0.060, 8_000,   0.40, 22, 8),
+        "Mid-Market": SegmentParams(0.102, 35_000,  0.45, 52, 15),
+        "Enterprise": SegmentParams(0.150, 140_000, 0.55, 85, 22),
+    },
+    lost_opp_rate=0.55,
+    winrate_cohort_noise=0.006,
+    definition_change={
+        "new_lead_type": "content_syndication",
+        "active_from": date(2026, 4, 1),
+        "count": 150,                      # minor inflation, not the story
+        "win_rate": 0.010,
+        "deal_value_median": 6_000,
+        "deal_value_sigma": 0.35,
+        "segment_weights": {"SMB": 0.8, "Mid-Market": 0.2, "Enterprise": 0.0},
+    },
+    concealment={
+        "booking_delay_fraction": 0.05,
+    },
+    anomalies={
+        "duplicate_leads": 24,
+        "duplicate_bookings": 12,
+        "out_of_order_timestamps": 10,
+        "orphan_bookings": 5,
+        "amount_mismatch_bookings": 8,
+    },
+    planted_mechanisms=[
+        "within_segment_winrate_dip_enterprise_midmarket (dominant cause of the bookings decline)",
+        "reporting_definition_change_inflates_Q2_lead_count (content_syndication)",
+        "late_booking_recording_understates_Q2_revenue_source (concealment)",
+        "random_within_segment_winrate_wobble (noise, not signal)",
+    ],
+)
+
+SCENARIOS = {HERO.scenario_id: HERO, EXECUTION_DIP.scenario_id: EXECUTION_DIP}

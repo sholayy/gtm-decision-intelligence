@@ -112,12 +112,26 @@ def build_finding(tool_results: dict, q1: str = "2026-01-01", q2: str = "2026-04
     period_target = _period_target()
     coverage_ratio = round(total_open / period_target, 2) if period_target else None
 
-    primary = DRIVER_SEGMENT_MIX if abs(mix_effect) >= abs(rate_effect) else DRIVER_WITHIN_SEGMENT_VALUE
-
     value_segments = ("Enterprise", "Mid-Market")
     win_qoq = {s: _pct(win[s][q2], win[s][q1]) for s in win if win[s].get(q1) and win[s].get(q2)}
     execution_material = any(win_qoq.get(s, 0.0) <= -15.0 for s in value_segments)
-    ruled_out = [] if execution_material else [DRIVER_WITHIN_SEGMENT_CONVERSION]
+
+    # Choose the dominant driver by its dollar effect on cohort bookings. Two
+    # causes soften bookings the same way on the surface: the lead mix moving to
+    # low-value segments, or win rates falling inside the segments. Price both in
+    # the same units and let the larger win, so the engine diagnoses by evidence
+    # rather than assuming a mix story every time.
+    econ = tool_results.get("decision_economics") or {}
+    seg_detail = econ.get("segment_detail", {})
+    mix_dollars = float((econ.get("mix_cost") or {}).get("cost_of_the_shift", 0.0))
+    exec_dollars = 0.0
+    for s in value_segments:
+        sd = seg_detail.get(s)
+        if sd and win.get(s, {}).get(q1) is not None and win.get(s, {}).get(q2) is not None:
+            exec_dollars += sd["q2_leads"] * (win[s][q2] - win[s][q1]) * sd["avg_deal_value"]
+
+    execution_primary = abs(exec_dollars) > abs(mix_dollars)
+    primary = DRIVER_WITHIN_SEGMENT_CONVERSION if execution_primary else DRIVER_SEGMENT_MIX
 
     vel_qoq = [
         _pct(d[q2], d[q1])
@@ -126,48 +140,106 @@ def build_finding(tool_results: dict, q1: str = "2026-01-01", q2: str = "2026-04
     ]
     velocity_flat = bool(vel_qoq) and not any(x >= 25.0 for x in vel_qoq)
 
+    if execution_primary:
+        ruled_out = [DRIVER_SEGMENT_MIX]            # mix assessed and held flat
+    else:
+        ruled_out = [] if execution_material else [DRIVER_WITHIN_SEGMENT_CONVERSION]
+
     contributing = []
-    if execution_material:
+    if not execution_primary and execution_material:
         contributing.append(DRIVER_WITHIN_SEGMENT_CONVERSION)
     if artifact_opps > 0:
         contributing.append(DRIVER_DATA_ARTIFACT)
     if bk[q2][1] > 0:
         contributing.append(DRIVER_RECORDING_GAP)
 
-    confidence = {
-        "level": "Moderate",
-        "reasons": [
-            "Bookings reconcile to source (reconciliation test passes).",
-            f"The value effect is large: pipeline value {pipeline_qoq}% with Enterprise {ent_value_qoq}%, well beyond noise.",
-            "A known data artifact (the Q2 definition change) inflates the reported opportunity count, so the reported basis is not trusted for the read.",
-            "Pipeline created is a leading indicator; its effect on future reported bookings is not yet established.",
-        ],
-    }
-    if ruled_out:
-        confidence["reasons"].insert(
-            2,
-            "Within-segment win rates are measured and roughly flat, so mix is confirmed as the driver "
-            "and execution is ruled out.",
+    win_line = ", ".join(
+        f"{s} {win[s][q1] * 100:.1f}% to {win[s][q2] * 100:.1f}%"
+        for s in ("Enterprise", "Mid-Market", "SMB")
+        if s in win and win[s].get(q1) is not None and win[s].get(q2) is not None
+    )
+
+    # Narrative templated by the driver the evidence picked.
+    if execution_primary:
+        headline_text = (
+            f"Reported bookings softened while the lead mix held flat. The driver is execution: "
+            f"win rates fell inside the value segments ({win_line})."
         )
-    if velocity_flat:
-        confidence["reasons"].insert(
-            3,
-            "Stage velocity is flat quarter over quarter in every value segment, a second execution check "
-            "that agrees with win rate: deals move at the same pace, they are not stalling.",
+        decision_text = (
+            "Treat this as an execution problem, not mix or demand: the mix is flat and the win-rate drop "
+            "sits inside the value segments. Investigate what changed in the Enterprise and Mid-Market sales "
+            "motion in Q2 (pricing, discounting, a competitor, rep ramp, qualification) before touching lead gen."
+        )
+        primary_explanation_text = (
+            f"Within-segment win rates fell in the value segments while the lead mix held quarter over quarter. "
+            f"The win-rate decline accounts for about ${abs(exec_dollars):,.0f} of lost cohort bookings; the mix "
+            f"effect is near zero (${abs(mix_dollars):,.0f})."
+        )
+        bottom_line_text = (
+            f"The decline is execution, not mix: value-segment win rates fell, costing about "
+            f"${abs(exec_dollars):,.0f} in cohort bookings, while mix and volume held."
+        )
+        ruled_out_expl = {
+            DRIVER_SEGMENT_MIX: (
+                "The lead mix is flat quarter over quarter, so the mix effect on cohort bookings is near zero. "
+                "The decline is within-segment, not a mix move."
+            )
+        }
+    else:
+        headline_text = (
+            f"Reported bookings are up {bookings_qoq}% quarter over quarter, but the pipeline being created is "
+            f"worth {abs(pipeline_qoq)}% less, and almost all of that is Enterprise."
+        )
+        decision_text = (
+            "Treat this as a mix problem in new pipeline, not an execution problem: within-segment win rates "
+            "are flat. Review Enterprise demand and targeting before approving more acquisition spend. Hold on "
+            "cutting SMB spend until its unit economics are on the table; this data does not carry them."
+        )
+        primary_explanation_text = (
+            f"Of the ${abs(delta):,.0f} change in pipeline value created, {mix_share:.0f}% is a volume and mix "
+            f"shift away from Enterprise toward SMB; within-segment average deal value is roughly flat."
+        )
+        bottom_line_text = econ.get("headline")
+        ruled_out_expl = (
+            {
+                DRIVER_WITHIN_SEGMENT_CONVERSION: (
+                    "Within-segment win rates are roughly flat quarter over quarter (" + win_line +
+                    "). No value-bearing segment's win rate fell materially, so the fall is mix, not execution."
+                )
+            }
+            if ruled_out else {}
+        )
+
+    confidence = {"level": "Moderate", "reasons": ["Bookings reconcile to source (reconciliation test passes)."]}
+    if execution_primary:
+        confidence["reasons"].append(
+            f"Win rates fell inside the value segments ({win_line}) while the lead mix held flat, so the "
+            f"decline is execution, not mix."
+        )
+    else:
+        confidence["reasons"].append(
+            f"The value effect is large: pipeline value {pipeline_qoq}% with Enterprise {ent_value_qoq}%, well beyond noise."
+        )
+        if DRIVER_WITHIN_SEGMENT_CONVERSION in ruled_out:
+            confidence["reasons"].append(
+                "Within-segment win rates are measured and roughly flat, so mix is confirmed as the driver "
+                "and execution is ruled out."
+            )
+        if velocity_flat:
+            confidence["reasons"].append(
+                "Stage velocity is flat quarter over quarter in every value segment, a second execution check "
+                "that agrees with win rate: deals move at the same pace, they are not stalling."
+            )
+    if artifact_opps > 0:
+        confidence["reasons"].append(
+            "A reporting-definition change inflates the Q2 opportunity count, so the read uses a consistent basis."
         )
 
     return {
         "scenario_question": "Reported bookings rose. Is the business healthy, or is a problem building?",
         "data_version": data_version,
-        "headline": (
-            f"Reported bookings are up {bookings_qoq}% quarter over quarter, but the pipeline being "
-            f"created is worth {abs(pipeline_qoq)}% less, and almost all of that is Enterprise."
-        ),
-        "decision": (
-            "Treat this as a mix problem in new pipeline, not an execution problem: within-segment win rates "
-            "are flat. Review Enterprise demand and targeting before approving more acquisition spend. Hold on "
-            "cutting SMB spend until its unit economics are on the table; this data does not carry them."
-        ),
+        "headline": headline_text,
+        "decision": decision_text,
         "business_impact": {
             "reported_calendar_bookings_qoq_pct": bookings_qoq,
             "pipeline_value_created_qoq_pct": pipeline_qoq,
@@ -177,10 +249,7 @@ def build_finding(tool_results: dict, q1: str = "2026-01-01", q2: str = "2026-04
             "note": "Verified magnitudes only. No forecast of future bookings.",
         },
         "primary_driver": primary,
-        "primary_driver_explanation": (
-            f"Of the ${abs(delta):,.0f} change in pipeline value created, {mix_share:.0f}% is a volume and "
-            f"mix shift away from Enterprise toward SMB; within-segment average deal value is roughly flat."
-        ),
+        "primary_driver_explanation": primary_explanation_text,
         "contributing": contributing,
         "contributing_explanation": {
             DRIVER_DATA_ARTIFACT: (
@@ -194,21 +263,7 @@ def build_finding(tool_results: dict, q1: str = "2026-01-01", q2: str = "2026-04
         },
         "not_assessed": [],
         "ruled_out": ruled_out,
-        "ruled_out_explanation": (
-            {
-                DRIVER_WITHIN_SEGMENT_CONVERSION: (
-                    "Within-segment win rates are roughly flat quarter over quarter ("
-                    + ", ".join(
-                        f"{s} {win[s][q1] * 100:.1f}% to {win[s][q2] * 100:.1f}%"
-                        for s in ("Enterprise", "Mid-Market", "SMB")
-                        if s in win and win[s].get(q1) is not None and win[s].get(q2) is not None
-                    )
-                    + "). No value-bearing segment's win rate fell materially, so the fall is mix, not execution."
-                )
-            }
-            if ruled_out
-            else {}
-        ),
+        "ruled_out_explanation": ruled_out_expl,
         "evidence": [
             {"metric": "calendar bookings by quarter", "source_model": "fct_bookings_reconciliation",
              "data_version": data_version},
@@ -238,7 +293,7 @@ def build_finding(tool_results: dict, q1: str = "2026-01-01", q2: str = "2026-04
         },
         "forecast": tool_results.get("forecast_backtest"),
         "decision_economics": tool_results.get("decision_economics"),
-        "bottom_line": (tool_results.get("decision_economics") or {}).get("headline"),
+        "bottom_line": bottom_line_text,
         "confidence": confidence,
         "decision_trigger": (
             f"Coverage at {coverage_as_of} is {coverage_ratio}x against an assumed ${round(period_target):,.0f} "
